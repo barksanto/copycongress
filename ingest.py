@@ -42,7 +42,8 @@ def txt(el, path):
 
 def parse_form4(xml, accession, filed, url):
     root = ET.fromstring(xml)
-    ticker = txt(root, "issuer/issuerTradingSymbol")
+    ticker = (txt(root, "issuer/issuerTradingSymbol") or "").upper()
+    if ticker in ("NONE", "N/A", "NA", "-", ""): ticker = None
     issuer = txt(root, "issuer/issuerName")
     owner = txt(root, "reportingOwner/reportingOwnerId/rptOwnerName")
     rel = root.find("reportingOwner/reportingOwnerRelationship")
@@ -127,7 +128,7 @@ QUERIES = {
     "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url "
                  "FROM insider_trades WHERE direction IN ('buy','sell') ORDER BY filed_date DESC, value DESC LIMIT 3000"),
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
-                 "WHERE direction='buy' GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
+                 "WHERE direction='buy' AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
     "congress": ("SELECT politician,chamber,ticker,type,amount_min,amount_max,trade_date,disclosed_date "
                  "FROM congress_trades ORDER BY disclosed_date DESC LIMIT 3000"),
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
@@ -145,7 +146,7 @@ def export(out="docs/data", keep_days=90):
     for name, sql in QUERIES.items():
         rows = [dict(r) for r in c.execute(sql)]
         json.dump(rows, open(f"{out}/{name}.json", "w"), separators=(",", ":"))
-    json.dump({"updated": dt.datetime.utcnow().isoformat(timespec="minutes") + "Z"}, open(f"{out}/meta.json", "w"))
+    json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}, open(f"{out}/meta.json", "w"))
     print("exported")
 
 if __name__ == "__main__":

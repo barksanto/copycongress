@@ -183,8 +183,8 @@ function chart(){
  requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll(".col .b").forEach(e=>e.style.height=e.dataset.h+"%"),60));
 }
 function rank(){
- const t=D.top.slice(0,6),mx=Math.max(...t.map(x=>x.total),1);
- $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.total/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
+ const t=D.top.slice(0,6),mx=Math.max(...t.map(x=>x.insiders),1);
+ $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.insiders/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
   :'<div style="color:var(--dim);font-size:13px">No insider buys yet.</div>';
 }
 function tools(){
@@ -222,10 +222,10 @@ function render(){
    <div class="amt"><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">View filing →</a></div></div>`}).join("");
 }
 document.addEventListener("click",e=>{
- const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:tab.dataset.v,dir:"",min:0,n:40});tools();render();return}
+ const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:tab.dataset.v,dir:"",min:0,ticker:"",n:40});tools();render();return}
  const ch=e.target.closest(".chip");if(ch){const k=ch.dataset.k,v=k==="min"?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&k==="min"?0:v;S.n=40;tools();render();return}
  if(e.target.id==="clr"){S.ticker="";tools();render();return}
- const t=e.target.closest("[data-t]");if(t&&t.dataset.t){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
+ const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
 });
 $("#more").onclick=()=>{S.n+=40;render()};
 let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value.trim();S.n=40;render()},150)};
