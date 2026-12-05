@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 DB = os.environ.get("DB_PATH", "data/trades.db")
 os.makedirs(os.path.dirname(DB) or ".", exist_ok=True)
-UA = os.environ.get("SEC_USER_AGENT", "InsiderTrack you@example.com")  # SEC requires a real contact
+UA = os.environ.get("SEC_USER_AGENT", "CopyCongress you@example.com")  # SEC requires a real contact
 
 def get(url, headers=None):
     req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})

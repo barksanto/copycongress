@@ -1,4 +1,4 @@
-# InsiderTrack
+# CopyCongress
 
 Self-hosted insider + congressional trade tracker. Python 3.9+, stdlib only.
 
