@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InsiderTrack</title><style>
+body{font:14px system-ui;margin:0;background:#0f1115;color:#e6e6e6}header{padding:12px 16px;background:#171a21;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h1{font-size:18px;margin:0 12px 0 0}button,input,select{background:#232733;color:#e6e6e6;border:1px solid #333;border-radius:6px;padding:6px 10px}
+button.on{background:#3b6cf6}main{padding:16px;overflow-x:auto}table{border-collapse:collapse;width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid #222;text-align:left;white-space:nowrap}th{color:#9aa}.buy{color:#4ade80}.sell{color:#f87171}a{color:#7aa2ff}
+</style></head><body><header><h1>InsiderTrack</h1>
+<button data-v="insiders" class="on">Insiders</button><button data-v="top-buys">Top buys</button>
+<button data-v="congress">Congress</button><button data-v="house-filings">House PTRs</button>
+<input id="t" placeholder="Ticker" size="6"><select id="d"><option value="">All</option><option>buy</option><option>sell</option></select>
+<small id="u" style="color:#9aa"></small></header><main><table id="tbl"></table></main><script>
+let view="insiders";const $=s=>document.querySelector(s);
+const fmt=(k,v)=>v==null?"":k==="url"?`<a href="${v}" target="_blank">link</a>`:typeof v==="number"&&/value|total|amount|price/.test(k)?"$"+Math.round(v).toLocaleString():typeof v==="number"?v.toLocaleString():v;
+const cache={};
+async function load(){const t=$("#t").value.toUpperCase(),d=$("#d").value;
+let r=cache[view]||(cache[view]=await fetch(`data/${view}.json`).then(r=>r.json()).catch(()=>[]));
+r=r.filter(x=>(!t||x.ticker===t)&&(!d||x.direction===d||(d==="buy"?x.type==="purchase":x.type==="sale")));
+if(!r.length){$("#tbl").innerHTML="<tr><td>No data yet — run the Update workflow</td></tr>";return}
+const ks=Object.keys(r[0]);$("#tbl").innerHTML="<tr>"+ks.map(k=>`<th>${k}</th>`).join("")+"</tr>"+
+r.map(x=>"<tr>"+ks.map(k=>`<td class="${x[k]==="buy"||x[k]==="purchase"?"buy":x[k]==="sell"||x[k]==="sale"?"sell":""}">${fmt(k,x[k])}</td>`).join("")+"</tr>").join("")}
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>{document.querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");view=b.dataset.v;load()});
+$("#t").onchange=$("#d").onchange=load;load();fetch("data/meta.json").then(r=>r.json()).then(m=>$("#u").textContent="Updated "+m.updated).catch(()=>{});
+</script></body></html>
