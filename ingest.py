@@ -31,6 +31,7 @@ def db():
     CREATE TABLE IF NOT EXISTS member_committees(name TEXT, committee TEXT, PRIMARY KEY(name, committee));
     CREATE TABLE IF NOT EXISTS fec_candidates(name TEXT PRIMARY KEY, committee_id TEXT);
     CREATE TABLE IF NOT EXISTS fec_pac(name TEXT, ticker TEXT, total REAL, n INT, url TEXT, checked TEXT, PRIMARY KEY(name, ticker));
+    CREATE TABLE IF NOT EXISTS px(ticker TEXT, date TEXT, close REAL, PRIMARY KEY(ticker, date));
     CREATE TABLE IF NOT EXISTS ticker_sic(ticker TEXT PRIMARY KEY, sic INT, sic_desc TEXT);
     CREATE TABLE IF NOT EXISTS house_filings(
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
@@ -219,6 +220,41 @@ def ingest_fec(max_calls=500):
         c.commit()
     print(calls, "FEC calls;", c.execute("SELECT COUNT(*) FROM fec_pac WHERE n>0").fetchone()[0], "PAC links found")
 
+# ---------- Prices: return since each trade (free Yahoo chart API, Stooq fallback) ----------
+def series(t):
+    """Daily closes {YYYY-MM-DD: close} for ~2 years."""
+    try:
+        d = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{t.replace('.', '-')}?range=2y&interval=1d",
+                           {"User-Agent": "Mozilla/5.0"}))["chart"]["result"][0]
+        return {dt.datetime.utcfromtimestamp(ts).date().isoformat(): c
+                for ts, c in zip(d["timestamp"], d["indicators"]["quote"][0]["close"]) if c}
+    except Exception:
+        try:
+            rows = get(f"https://stooq.com/q/d/l/?s={t.lower().replace('.', '-')}.us&i=d").decode().splitlines()[1:]
+            return {r.split(",")[0]: float(r.split(",")[4]) for r in rows[-520:] if r.count(",") >= 4}
+        except Exception: return {}
+
+def ingest_prices():
+    c = db()
+    need = {}
+    for t, d in c.execute("SELECT ticker, trade_date FROM congress_trades WHERE ticker IS NOT NULL AND trade_date IS NOT NULL"):
+        need.setdefault(t, set()).add(d)
+    need.setdefault("SPY", set()).update(d for s_ in need.values() for d in s_)
+    ok = 0
+    for t, dates in need.items():
+        time.sleep(0.3)
+        ser = series(t)
+        if not ser: continue
+        days = sorted(ser); ok += 1
+        def at(d):  # last close on or before d
+            prev = [x for x in days if x <= d]
+            return (prev[-1], ser[prev[-1]]) if prev else None
+        for d in dates:
+            hit = at(d)
+            if hit: c.execute("INSERT OR REPLACE INTO px VALUES(?,?,?)", (t, d, hit[1]))
+        c.execute("INSERT OR REPLACE INTO px VALUES(?,?,?)", (t, "latest", ser[days[-1]]))
+    c.commit(); print(ok, "of", len(need), "tickers priced")
+
 # committee keyword -> SIC ranges it oversees
 OVERSIGHT = [
     ("armed services", [(3480, 3489), (3720, 3729), (3760, 3769), (3795, 3795), (3812, 3812), (3730, 3732)]),
@@ -268,7 +304,12 @@ def export(out="docs/data", keep_days=90):
             mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT * FROM ticker_sic")}
             for n, cm in c.execute("SELECT * FROM member_committees"): mc.setdefault(n, []).append(cm)
             pac = {(n, t): (tot, k, u) for n, t, tot, k, u in c.execute("SELECT name,ticker,total,n,url FROM fec_pac WHERE n>0")}
+            P = {(t, d): v for t, d, v in c.execute("SELECT * FROM px")}
             for r in rows:
+                a, b = P.get((r["ticker"], r["trade_date"])), P.get((r["ticker"], "latest"))
+                sa, sb = P.get(("SPY", r["trade_date"])), P.get(("SPY", "latest"))
+                if a and b: r["ret"] = round(b / a - 1, 4)
+                if sa and sb: r["spy_ret"] = round(sb / sa - 1, 4)
                 if (r["politician"], r["ticker"]) in pac:
                     r["pac_total"], r["pac_n"], r["pac_url"] = pac[(r["politician"], r["ticker"])]
                 cms = mc.get(" ".join(norm(r["politician"])), [])
@@ -282,8 +323,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

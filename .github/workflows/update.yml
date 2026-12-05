@@ -30,6 +30,8 @@ jobs:
         continue-on-error: true
       - run: python ingest.py sectors
         continue-on-error: true
+      - run: python ingest.py prices
+        continue-on-error: true
       - if: env.FEC_API_KEY != ''
         run: python ingest.py fec
         continue-on-error: true
