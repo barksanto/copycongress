@@ -17,6 +17,7 @@ jobs:
     env:
       SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'InsiderTrack github.com/barksanto' }}
       CONGRESS_API_URL: ${{ secrets.CONGRESS_API_URL }}
+      FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,6 +29,9 @@ jobs:
       - run: python ingest.py committees
         continue-on-error: true
       - run: python ingest.py sectors
+        continue-on-error: true
+      - if: env.FEC_API_KEY != ''
+        run: python ingest.py fec
         continue-on-error: true
       - run: python ingest.py export
       - run: |

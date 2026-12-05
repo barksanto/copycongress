@@ -29,6 +29,8 @@ def db():
       ticker TEXT, asset TEXT, type TEXT, owner TEXT, amount_min REAL, amount_max REAL,
       trade_date TEXT, disclosed_date TEXT, url TEXT);
     CREATE TABLE IF NOT EXISTS member_committees(name TEXT, committee TEXT, PRIMARY KEY(name, committee));
+    CREATE TABLE IF NOT EXISTS fec_candidates(name TEXT PRIMARY KEY, committee_id TEXT);
+    CREATE TABLE IF NOT EXISTS fec_pac(name TEXT, ticker TEXT, total REAL, n INT, url TEXT, checked TEXT, PRIMARY KEY(name, ticker));
     CREATE TABLE IF NOT EXISTS ticker_sic(ticker TEXT PRIMARY KEY, sic INT, sic_desc TEXT);
     CREATE TABLE IF NOT EXISTS house_filings(
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
@@ -175,6 +177,43 @@ def ingest_sectors():
         c.execute("INSERT OR REPLACE INTO ticker_sic VALUES(?,?,?)", (t, sic, desc))
     c.commit(); print(len(todo), "tickers classified")
 
+# ---------- Campaign money: did the company's PAC fund the member who traded it? ----------
+FEC = "https://api.open.fec.gov/v1/"
+SUFFIX = r"\b(inc|corp|corporation|co|company|plc|ltd|llc|lp|holdings?|group|the|class [a-z]|common stock|ordinary shares|adr|sa|nv|ag)\b\.?"
+
+def fec(path, **q):
+    from urllib.parse import urlencode
+    time.sleep(0.4)  # 1,000 req/hour on a free key
+    return json.loads(get(FEC + path + "?" + urlencode({**q, "api_key": os.environ["FEC_API_KEY"]}, doseq=True)))
+
+def ingest_fec(max_calls=500):
+    if not os.environ.get("FEC_API_KEY"): sys.exit("Set FEC_API_KEY")
+    c, calls = db(), 0
+    pairs = c.execute("""SELECT DISTINCT t.politician, t.chamber, t.ticker, t.asset FROM congress_trades t
+                         LEFT JOIN fec_pac f ON f.name=t.politician AND f.ticker=t.ticker
+                         WHERE t.ticker IS NOT NULL AND t.asset IS NOT NULL AND f.name IS NULL""").fetchall()
+    for name, chamber, ticker, asset in pairs:
+        if calls >= max_calls: break
+        cid = c.execute("SELECT committee_id FROM fec_candidates WHERE name=?", (name,)).fetchone()
+        if cid is None:
+            parts = norm(name); last = parts[-1].upper() if parts else ""
+            r = fec("candidates/search/", q=" ".join(parts), office="S" if (chamber or "").lower() == "senate" else "H",
+                    sort="-last_file_date", per_page=5); calls += 1
+            hit = next((x for x in r.get("results", []) if last and last in x["name"] and x.get("principal_committees")), None)
+            cid = (hit["principal_committees"][0]["committee_id"],) if hit else ("",)
+            c.execute("INSERT OR REPLACE INTO fec_candidates VALUES(?,?)", (name, cid[0]))
+        total, n, url = 0, 0, None
+        company = re.sub(r"\s+", " ", re.sub(SUFFIX, "", re.sub(r"[^\w\s&-]", " ", asset.lower()))).strip()
+        if cid[0] and len(company) >= 3:
+            r = fec("schedules/schedule_a/", committee_id=cid[0], contributor_name=company, is_individual="false",
+                    min_date="2023-01-01", per_page=100, sort="-contribution_receipt_date"); calls += 1
+            rows = [x for x in r.get("results", []) if x.get("entity_type") in ("PAC", "ORG", "COM", "CCM")]
+            total, n = sum(x.get("contribution_receipt_amount") or 0 for x in rows), len(rows)
+            if n: url = f"https://www.fec.gov/data/receipts/?committee_id={cid[0]}&contributor_name={company.replace(' ', '+')}&is_individual=false"
+        c.execute("INSERT OR REPLACE INTO fec_pac VALUES(?,?,?,?,?,date('now'))", (name, ticker, total, n, url))
+        c.commit()
+    print(calls, "FEC calls;", c.execute("SELECT COUNT(*) FROM fec_pac WHERE n>0").fetchone()[0], "PAC links found")
+
 # committee keyword -> SIC ranges it oversees
 OVERSIGHT = [
     ("armed services", [(3480, 3489), (3720, 3729), (3760, 3769), (3795, 3795), (3812, 3812), (3730, 3732)]),
@@ -223,7 +262,10 @@ def export(out="docs/data", keep_days=90):
         if name == "congress":
             mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT * FROM ticker_sic")}
             for n, cm in c.execute("SELECT * FROM member_committees"): mc.setdefault(n, []).append(cm)
+            pac = {(n, t): (tot, k, u) for n, t, tot, k, u in c.execute("SELECT name,ticker,total,n,url FROM fec_pac WHERE n>0")}
             for r in rows:
+                if (r["politician"], r["ticker"]) in pac:
+                    r["pac_total"], r["pac_n"], r["pac_url"] = pac[(r["politician"], r["ticker"])]
                 cms = mc.get(" ".join(norm(r["politician"])), [])
                 sic, desc = sics.get(r["ticker"], (None, None))
                 r["committees"], r["industry"] = cms, desc
@@ -235,8 +277,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()
