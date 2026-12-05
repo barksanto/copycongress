@@ -113,8 +113,11 @@ def ingest_house_index(year):
         if txt(m, "FilingType") != "P": continue
         doc = txt(m, "DocID")
         name = " ".join(filter(None, [txt(m, "First"), txt(m, "Last")]))
+        fd = txt(m, "FilingDate") or ""
+        try: fd = dt.datetime.strptime(fd, "%m/%d/%Y").date().isoformat()
+        except ValueError: pass
         c.execute("INSERT OR IGNORE INTO house_filings VALUES(?,?,?,?,?)",
-                  (doc, name, txt(m, "StateDst"), txt(m, "FilingDate"),
+                  (doc, name, txt(m, "StateDst"), fd,
                    f"https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/{year}/{doc}.pdf"))
         n += 1
     c.commit(); print(n, "House PTR filings")
@@ -134,6 +137,10 @@ def export(out="docs/data", keep_days=90):
     c = db(); c.row_factory = sqlite3.Row
     cutoff = (dt.date.today() - dt.timedelta(days=keep_days)).isoformat()
     c.execute("DELETE FROM insider_trades WHERE filed_date < ?", (cutoff,)); c.commit()
+    for doc, fd in c.execute("SELECT doc_id, filed_date FROM house_filings WHERE filed_date LIKE '%/%'").fetchall():
+        c.execute("UPDATE house_filings SET filed_date=? WHERE doc_id=?",
+                  (dt.datetime.strptime(fd, "%m/%d/%Y").date().isoformat(), doc))
+    c.commit()
     os.makedirs(out, exist_ok=True)
     for name, sql in QUERIES.items():
         rows = [dict(r) for r in c.execute(sql)]
