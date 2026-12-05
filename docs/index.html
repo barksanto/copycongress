@@ -1,23 +1,234 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>CopyCongress</title><style>
-body{font:14px system-ui;margin:0;background:#0f1115;color:#e6e6e6}header{padding:12px 16px;background:#171a21;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-h1{font-size:18px;margin:0 12px 0 0}button,input,select{background:#232733;color:#e6e6e6;border:1px solid #333;border-radius:6px;padding:6px 10px}
-button.on{background:#3b6cf6}main{padding:16px;overflow-x:auto}table{border-collapse:collapse;width:100%}
-th,td{padding:6px 8px;border-bottom:1px solid #222;text-align:left;white-space:nowrap}th{color:#9aa}.buy{color:#4ade80}.sell{color:#f87171}a{color:#7aa2ff}
-</style></head><body><header><h1>CopyCongress</h1>
-<button data-v="insiders" class="on">Insiders</button><button data-v="top-buys">Top buys</button>
-<button data-v="congress">Congress</button><button data-v="house-filings">House PTRs</button>
-<input id="t" placeholder="Ticker" size="6"><select id="d"><option value="">All</option><option>buy</option><option>sell</option></select>
-<small id="u" style="color:#9aa"></small></header><main><table id="tbl"></table></main><script>
-let view="insiders";const $=s=>document.querySelector(s);
-const fmt=(k,v)=>v==null?"":k==="url"?`<a href="${v}" target="_blank">link</a>`:typeof v==="number"&&/value|total|amount|price/.test(k)?"$"+Math.round(v).toLocaleString():typeof v==="number"?v.toLocaleString():v;
-const cache={};
-async function load(){const t=$("#t").value.toUpperCase(),d=$("#d").value;
-let r=cache[view]||(cache[view]=await fetch(`data/${view}.json`).then(r=>r.json()).catch(()=>[]));
-r=r.filter(x=>(!t||x.ticker===t)&&(!d||x.direction===d||(d==="buy"?x.type==="purchase":x.type==="sale")));
-if(!r.length){$("#tbl").innerHTML="<tr><td>No data yet — run the Update workflow</td></tr>";return}
-const ks=Object.keys(r[0]);$("#tbl").innerHTML="<tr>"+ks.map(k=>`<th>${k}</th>`).join("")+"</tr>"+
-r.map(x=>"<tr>"+ks.map(k=>`<td class="${x[k]==="buy"||x[k]==="purchase"?"buy":x[k]==="sell"||x[k]==="sale"?"sell":""}">${fmt(k,x[k])}</td>`).join("")+"</tr>").join("")}
-document.querySelectorAll("button").forEach(b=>b.onclick=()=>{document.querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");view=b.dataset.v;load()});
-$("#t").onchange=$("#d").onchange=load;load();fetch("data/meta.json").then(r=>r.json()).then(m=>$("#u").textContent="Updated "+m.updated).catch(()=>{});
-</script></body></html>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#07090d">
+<title>CopyCongress — Follow the insiders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07090d;--panel:#0e1218;--panel2:#141a22;--line:#1e2631;--text:#e9eef5;--mute:#8492a6;--dim:#5a6678;
+--up:#22d39a;--upbg:rgba(34,211,154,.12);--down:#ff5c7a;--downbg:rgba(255,92,122,.12);--acc:#7c8cff;--accbg:rgba(124,140,255,.14);--gold:#f5c26b}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1;min-height:100vh;
+background-image:radial-gradient(900px 500px at 85% -10%,rgba(124,140,255,.13),transparent 60%),radial-gradient(700px 400px at -10% 10%,rgba(34,211,154,.08),transparent 60%)}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px calc(40px + env(safe-area-inset-bottom))}
+.num,h1,h2,.kv{font-family:"Space Grotesk",Inter,sans-serif}
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(7,9,13,.72);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:14px;height:62px;max-width:1180px;margin:0 auto;padding:0 18px}
+.logo{display:flex;align-items:center;gap:10px;font:700 19px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--up));display:grid;place-items:center;box-shadow:0 6px 20px -6px rgba(124,140,255,.7)}
+.mark svg{width:17px;height:17px}
+.logo b{color:var(--up);font-weight:700}
+.search{flex:1;max-width:380px;margin-left:auto;position:relative}
+.search input{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:10px 12px 10px 36px;font:500 14px Inter;outline:none;transition:.2s}
+.search input:focus{border-color:var(--acc);box-shadow:0 0 0 4px var(--accbg)}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;color:var(--dim)}
+.live{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--mute);white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up);box-shadow:0 0 0 0 rgba(34,211,154,.6);animation:p 2s infinite}
+@keyframes p{70%{box-shadow:0 0 0 8px rgba(34,211,154,0)}100%{box-shadow:0 0 0 0 rgba(34,211,154,0)}}
+.hero{padding:30px 0 8px}
+.hero h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.035em;line-height:1.05;font-weight:700}
+.hero h1 em{font-style:normal;background:linear-gradient(90deg,var(--up),var(--acc));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mute);margin-top:10px;font-size:15px;max-width:560px;line-height:1.5}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
+.kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:16px;position:relative;overflow:hidden}
+.kpi .l{font-size:12px;color:var(--mute);font-weight:500;display:flex;align-items:center;gap:6px}
+.kpi .kv{font-size:clamp(22px,3vw,30px);font-weight:600;letter-spacing:-.03em;margin-top:8px}
+.kpi .s{font-size:12px;color:var(--dim);margin-top:4px}
+.kpi.up .kv{color:var(--up)}.kpi.down .kv{color:var(--down)}
+.ratio{height:6px;border-radius:9px;background:var(--downbg);margin-top:12px;overflow:hidden}
+.ratio i{display:block;height:100%;background:var(--up);border-radius:9px;transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.grid2{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;margin-bottom:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+.card h2{font-size:16px;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.card h2 small{font:500 12px Inter;color:var(--dim)}
+.chart{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:6px}
+.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%;position:relative;cursor:default}
+.col .b{border-radius:6px 6px 2px 2px;min-height:2px;transition:height .9s cubic-bezier(.2,.8,.2,1)}
+.col .b.u{background:linear-gradient(180deg,#3ff0b5,#16a87a)}.col .b.d{background:linear-gradient(180deg,#ff7d95,#c93a57);border-radius:2px 2px 6px 6px}
+.col span{font-size:10px;color:var(--dim);text-align:center;margin-top:6px}
+.col:hover .tip{opacity:1}
+.tip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:6px 8px;border-radius:8px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:5}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:12px}
+.legend i{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:6px}
+.rank{display:flex;flex-direction:column;gap:9px}
+.ri{display:grid;grid-template-columns:22px 1fr auto;align-items:center;gap:10px;cursor:pointer;padding:4px;border-radius:10px;transition:.15s}
+.ri:hover{background:var(--panel2)}
+.ri .n{color:var(--dim);font-size:12px;text-align:center}
+.ri .t{font:600 14px "Space Grotesk",Inter,system-ui,sans-serif}.ri .t small{font:400 12px Inter;color:var(--mute);margin-left:6px}
+.ri .tr{height:5px;background:var(--panel2);border-radius:9px;margin-top:5px;overflow:hidden}
+.ri .tr i{display:block;height:100%;background:linear-gradient(90deg,var(--up),var(--acc));border-radius:9px}
+.ri .v{text-align:right;font:600 14px "Space Grotesk",Inter,system-ui,sans-serif}.ri .v small{display:block;font:500 11px Inter;color:var(--up)}
+.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:14px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{border:0;background:none;color:var(--mute);font:600 13px Inter;padding:9px 14px;border-radius:10px;cursor:pointer;white-space:nowrap;transition:.2s}
+.tab.on{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.tab .c{font-size:11px;color:var(--dim);margin-left:5px}
+.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+.chip{border:1px solid var(--line);background:transparent;color:var(--mute);font:500 12px Inter;padding:7px 12px;border-radius:99px;cursor:pointer;transition:.15s}
+.chip.on{background:var(--accbg);border-color:rgba(124,140,255,.5);color:#c4cbff}
+.chip.on.up{background:var(--upbg);border-color:rgba(34,211,154,.5);color:var(--up)}.chip.on.down{background:var(--downbg);border-color:rgba(255,92,122,.5);color:var(--down)}
+.sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.active-f{margin-left:auto;font-size:12px;color:var(--mute)}
+.active-f b{color:var(--text);background:var(--panel2);padding:4px 8px;border-radius:8px;margin-left:4px;cursor:pointer}
+.feed{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:44px minmax(0,1.6fr) minmax(0,1.3fr) 110px 130px;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;transition:.2s;animation:in .4s both}
+.row:hover{border-color:#2b3644;transform:translateY(-1px);background:#10151c}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.av{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font:700 13px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em;cursor:pointer}
+.who b{display:block;font:600 15px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.01em;cursor:pointer}
+.who span{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+.person{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person small{display:inline-block;font-size:11px;color:var(--gold);background:rgba(245,194,107,.1);padding:2px 7px;border-radius:6px;margin-top:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:5px;font:600 12px Inter;padding:5px 10px;border-radius:99px}
+.pill.up{color:var(--up);background:var(--upbg)}.pill.down{color:var(--down);background:var(--downbg)}.pill.n{color:#c4cbff;background:var(--accbg)}
+.amt{text-align:right}.amt b{display:block;font:600 17px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em}
+.amt span{font-size:12px;color:var(--dim)}
+.amt b.up{color:var(--up)}.amt b.down{color:var(--down)}
+.meta{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.meta span{font-size:11.5px;color:var(--dim)}.meta i{font-style:normal}
+a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px dashed var(--dim)}a.src:hover{color:var(--text)}
+.big{position:relative}.big::before{content:"";position:absolute;left:-1px;top:14px;bottom:14px;width:3px;border-radius:3px;background:var(--gold)}
+.more{display:block;margin:16px auto 0;background:var(--panel2);border:1px solid var(--line);color:var(--text);font:600 13px Inter;padding:11px 22px;border-radius:12px;cursor:pointer}
+.empty{text-align:center;padding:60px 20px;color:var(--mute);border:1px dashed var(--line);border-radius:18px}
+.empty b{display:block;color:var(--text);font:600 17px "Space Grotesk",Inter,system-ui,sans-serif;margin-bottom:6px}
+.sk{height:68px;border-radius:16px;background:linear-gradient(90deg,var(--panel) 0%,var(--panel2) 50%,var(--panel) 100%);background-size:200% 100%;animation:sh 1.3s infinite}
+@keyframes sh{to{background-position:-200% 0}}
+footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
+@media(max-width:700px){
+ .live{display:none}.bar{gap:10px}.logo span.w{display:none}
+ .row{grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"av who amt" "av per meta";row-gap:6px;padding:12px 14px}
+ .row .av{grid-area:av;align-self:start}.row .who{grid-area:who}.row .amt{grid-area:amt}.row .person{grid-area:per}.row .meta{grid-area:meta;align-items:flex-end}
+ .row .meta .pill,.row .amt span,.row .amt br,.row .amt .src,.meta .td{display:none}
+ .row .amt .pill{display:inline-flex;margin-bottom:3px;padding:3px 8px;font-size:11px}.amt b{font-size:16px}
+ .row .person{font-size:13px}.person small{margin:0 0 0 6px}.person br{display:none}
+ .tools{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:12px -18px;padding:0 18px}.tools::-webkit-scrollbar{display:none}.chip{white-space:nowrap}
+ .hero{padding-top:22px}.kpi{padding:14px;border-radius:16px}
+}
+@media(min-width:701px){.row .amt .pill{display:none}}
+</style></head>
+<body>
+<header><div class="bar">
+ <div class="logo"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#07090d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div><span class="w">Copy<b>Congress</b></span></div>
+ <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="Search ticker, company, or person" autocomplete="off"></label>
+ <div class="live"><span class="dot"></span><span id="upd">Loading…</span></div>
+</div></header>
+
+<main class="wrap">
+ <section class="hero">
+  <h1>Trade alongside the<br><em>people who know first.</em></h1>
+  <p>Every insider buy and sell filed with the SEC, plus congressional stock disclosures, refreshed daily and made readable.</p>
+ </section>
+
+ <section class="kpis" id="kpis">
+  <div class="kpi up"><div class="l">Insider buying</div><div class="kv num" id="k1">—</div><div class="s" id="k1s">&nbsp;</div></div>
+  <div class="kpi down"><div class="l">Insider selling</div><div class="kv num" id="k2">—</div><div class="s" id="k2s">&nbsp;</div></div>
+  <div class="kpi"><div class="l">Buy / sell ratio</div><div class="kv num" id="k3">—</div><div class="ratio"><i id="k3b" style="width:0"></i></div></div>
+  <div class="kpi"><div class="l">Most-bought stock</div><div class="kv num" id="k4">—</div><div class="s" id="k4s">&nbsp;</div></div>
+ </section>
+
+ <section class="grid2">
+  <div class="card"><h2>Daily insider flow <small>by filing date</small></h2><div class="chart" id="chart"></div>
+   <div class="legend"><span><i style="background:var(--up)"></i>Buys</span><span><i style="background:var(--down)"></i>Sells</span></div></div>
+  <div class="card"><h2>Conviction buys <small>most insiders buying</small></h2><div class="rank" id="rank"></div></div>
+ </section>
+
+ <nav class="tabs" id="tabs">
+  <button class="tab on" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
+  <button class="tab" data-v="congress">Congress trades<span class="c" id="c-congress"></span></button>
+  <button class="tab" data-v="house">House filings<span class="c" id="c-house"></span></button>
+ </nav>
+ <div class="tools" id="tools"></div>
+ <div class="feed" id="feed"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
+ <button class="more" id="more" hidden>Show more</button>
+
+ <footer>Data from official SEC Form 4 and House/Senate STOCK Act disclosures. Filings can lag trades by days or weeks.<br>Not investment advice. © CopyCongress</footer>
+</main>
+
+<script>
+const $=s=>document.querySelector(s),D={},S={view:"insiders",dir:"",min:0,q:"",ticker:"",n:40};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money=v=>{v=+v||0;const a=Math.abs(v);return "$"+(a>=1e9?(v/1e9).toFixed(1)+"B":a>=1e6?(v/1e6).toFixed(a>=1e7?0:1)+"M":a>=1e3?(v/1e3).toFixed(a>=1e5?0:1)+"K":v.toFixed(0))};
+const nice=s=>esc(String(s||"").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(Ceo|Cfo|Coo|Cto|Evp|Svp|Vp|Llc|Lp|Inc|Ii|Iii)\b/g,m=>m.toUpperCase()));
+const ago=d=>{if(!d)return"";const x=Math.round((Date.now()-new Date(d+"T12:00"))/864e5);return x<=0?"today":x===1?"yesterday":x+"d ago"};
+const md=d=>d?new Date(d+"T12:00").toLocaleDateString("en-US",{month:"short",day:"numeric"}):"";
+const hue=t=>{let h=0;for(const c of t||"?")h=(h*31+c.charCodeAt(0))%360;return h};
+const av=t=>`<div class="av" data-t="${esc(t)}" style="background:hsla(${hue(t)},70%,60%,.14);color:hsl(${hue(t)},80%,72%)">${esc((t||"?").slice(0,4))}</div>`;
+const get=f=>fetch("data/"+f+".json",{cache:"no-store"}).then(r=>r.ok?r.json():[]).catch(()=>[]);
+
+async function boot(){
+ [D.insiders,D.top,D.congress,D.house,D.meta]=await Promise.all(["insiders","top-buys","congress","house-filings","meta"].map(get));
+ if(D.meta?.updated){const d=new Date(D.meta.updated);$("#upd").textContent="Updated "+d.toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
+ else $("#upd").textContent="Awaiting first update";
+ $("#c-insiders").textContent=D.insiders.length||"";$("#c-congress").textContent=D.congress.length||"";$("#c-house").textContent=D.house.length||"";
+ kpis();chart();rank();tools();render();
+}
+function kpis(){
+ const b=D.insiders.filter(x=>x.direction==="buy"),s=D.insiders.filter(x=>x.direction==="sell");
+ const bv=b.reduce((a,x)=>a+x.value,0),sv=s.reduce((a,x)=>a+x.value,0);
+ $("#k1").textContent=money(bv);$("#k1s").textContent=b.length+" purchases";
+ $("#k2").textContent=money(sv);$("#k2s").textContent=s.length+" sales";
+ const r=bv+sv?bv/(bv+sv):0;$("#k3").textContent=bv+sv?(Math.round(r*100)+"% buys"):"—";setTimeout(()=>$("#k3b").style.width=(r*100)+"%",80);
+ const t=D.top[0];if(t){$("#k4").textContent=t.ticker||"—";$("#k4s").textContent=t.insiders+" insiders · "+money(t.total)}
+}
+function chart(){
+ const m={};D.insiders.forEach(x=>{const d=x.filed_date;if(!d)return;m[d]??={b:0,s:0};x.direction==="buy"?m[d].b+=x.value:m[d].s+=x.value});
+ const days=Object.keys(m).sort().slice(-14);
+ if(!days.length){$("#chart").innerHTML='<div style="color:var(--dim);font-size:13px;margin:auto">Chart appears after the first data pull.</div>';return}
+ const mx=Math.max(...days.map(d=>Math.max(m[d].b,m[d].s)),1);
+ $("#chart").innerHTML=days.map(d=>`<div class="col"><div class="tip">${md(d)} · <span style="color:var(--up)">${money(m[d].b)}</span> / <span style="color:var(--down)">${money(m[d].s)}</span></div>
+  <div class="b u" style="height:0" data-h="${m[d].b/mx*62}"></div><div class="b d" style="height:0" data-h="${m[d].s/mx*30}"></div><span>${md(d).split(" ")[1]}</span></div>`).join("");
+ requestAnimationFrame(()=>setTimeout(()=>document.querySelectorAll(".col .b").forEach(e=>e.style.height=e.dataset.h+"%"),60));
+}
+function rank(){
+ const t=D.top.slice(0,6),mx=Math.max(...t.map(x=>x.total),1);
+ $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.total/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
+  :'<div style="color:var(--dim);font-size:13px">No insider buys yet.</div>';
+}
+function tools(){
+ const v=S.view,f=[];
+ if(v!=="house"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
+ if(v==="insiders")f.push(["sep"],[1e5,"$100K+","min"],[1e6,"$1M+","min"],[1e7,"$10M+","min"]);
+ $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${S[k]===val?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
+  +(S.ticker?`<span class="active-f">Ticker <b id="clr">${esc(S.ticker)} ✕</b></span>`:"");
+}
+function rows(){
+ const q=S.q.toLowerCase(),T=S.ticker;
+ const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
+ if(S.view==="insiders")return D.insiders.filter(x=>(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
+ if(S.view==="congress")return D.congress.filter(x=>(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician));
+ return D.house.filter(x=>hit(x.name,x.district));
+}
+function render(){
+ const r=rows(),list=r.slice(0,S.n);
+ $("#more").hidden=r.length<=S.n;
+ if(!r.length){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
+ $("#feed").innerHTML=list.map((x,i)=>{const d=`style="animation-delay:${Math.min(i,15)*25}ms"`;
+  if(S.view==="insiders"){const up=x.direction==="buy",c=up?"up":"down",p=`<span class="pill ${c}">${up?"▲ Buy":"▼ Sell"}</span>`;
+   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b><span>${nice(x.issuer)}</span></div>
+   <div class="person">${nice(x.owner)}<br><small>${nice(x.role)||"Insider"}</small></div>
+   <div class="meta">${p}<span><i class="td">Traded ${md(x.trade_date)} · </i>filed ${ago(x.filed_date)}</span></div>
+   <div class="amt">${p}<b class="${c}">${money(x.value)}</b><span>${(+x.shares).toLocaleString()} sh @ $${(+x.price).toFixed(2)}</span><br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">SEC filing</a></div></div>`}
+  if(S.view==="congress"){const up=/purch|buy/i.test(x.type||""),c=up?"up":/sale|sell/i.test(x.type||"")?"down":"n",p=`<span class="pill ${c}">${esc(x.type||"Trade")}</span>`;
+   return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b><span>${esc(x.chamber||"")}</span></div>
+   <div class="person">${esc(x.politician)}<br><small>${esc(x.chamber||"Congress")}</small></div>
+   <div class="meta">${p}<span><i class="td">Traded ${md(x.trade_date)} · </i>disclosed ${ago(x.disclosed_date)}</span></div>
+   <div class="amt">${p}<b class="${c}">${money(x.amount_min)}–${money(x.amount_max)}</b><span>reported range</span></div></div>`}
+  const ini=(x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2);
+  return `<div class="row" ${d}><div class="av" style="background:var(--accbg);color:#c4cbff">${esc(ini)}</div><div class="who"><b>${esc(x.name)}</b><span>${esc(x.district)} · House</span></div>
+   <div class="person">Periodic Transaction Report<br><small>STOCK Act</small></div><div class="meta"><span>Filed ${md(x.filed_date)} · ${ago(x.filed_date)}</span></div>
+   <div class="amt"><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">View filing →</a></div></div>`}).join("");
+}
+document.addEventListener("click",e=>{
+ const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:tab.dataset.v,dir:"",min:0,n:40});tools();render();return}
+ const ch=e.target.closest(".chip");if(ch){const k=ch.dataset.k,v=k==="min"?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&k==="min"?0:v;S.n=40;tools();render();return}
+ if(e.target.id==="clr"){S.ticker="";tools();render();return}
+ const t=e.target.closest("[data-t]");if(t&&t.dataset.t){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
+});
+$("#more").onclick=()=>{S.n+=40;render()};
+let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value.trim();S.n=40;render()},150)};
+boot();
+</script>
+</body></html>
