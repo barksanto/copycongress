@@ -197,16 +197,21 @@ def ingest_fec(max_calls=500):
         cid = c.execute("SELECT committee_id FROM fec_candidates WHERE name=?", (name,)).fetchone()
         if cid is None:
             parts = norm(name); last = parts[-1].upper() if parts else ""
-            r = fec("candidates/search/", q=" ".join(parts), office="S" if (chamber or "").lower() == "senate" else "H",
-                    sort="-last_file_date", per_page=5); calls += 1
-            hit = next((x for x in r.get("results", []) if last and last in x["name"] and x.get("principal_committees")), None)
+            try:
+                r = fec("candidates/search/", q=" ".join(parts), office="S" if (chamber or "").lower() == "senate" else "H",
+                        per_page=20); calls += 1
+            except Exception as e: print("fec err", name, e); calls += 1; continue
+            hits = [x for x in r.get("results", []) if last and last in x["name"] and x.get("principal_committees")]
+            hit = max(hits, key=lambda x: max(x.get("cycles") or [0]), default=None)
             cid = (hit["principal_committees"][0]["committee_id"],) if hit else ("",)
             c.execute("INSERT OR REPLACE INTO fec_candidates VALUES(?,?)", (name, cid[0]))
         total, n, url = 0, 0, None
         company = re.sub(r"\s+", " ", re.sub(SUFFIX, "", re.sub(r"[^\w\s&-]", " ", asset.lower()))).strip()
         if cid[0] and len(company) >= 3:
-            r = fec("schedules/schedule_a/", committee_id=cid[0], contributor_name=company, is_individual="false",
-                    min_date="2023-01-01", per_page=100, sort="-contribution_receipt_date"); calls += 1
+            try:
+                r = fec("schedules/schedule_a/", committee_id=cid[0], contributor_name=company, is_individual="false",
+                        min_date="2023-01-01", per_page=100, sort="-contribution_receipt_date"); calls += 1
+            except Exception as e: print("fec err", name, ticker, e); calls += 1; continue
             rows = [x for x in r.get("results", []) if x.get("entity_type") in ("PAC", "ORG", "COM", "CCM")]
             total, n = sum(x.get("contribution_receipt_amount") or 0 for x in rows), len(rows)
             if n: url = f"https://www.fec.gov/data/receipts/?committee_id={cid[0]}&contributor_name={company.replace(' ', '+')}&is_individual=false"
