@@ -25,6 +25,10 @@ jobs:
       - run: python ingest.py house-index
       - if: env.CONGRESS_API_URL != ''
         run: python ingest.py congress
+      - run: python ingest.py committees
+        continue-on-error: true
+      - run: python ingest.py sectors
+        continue-on-error: true
       - run: python ingest.py export
       - run: |
           git config user.name "github-actions[bot]"

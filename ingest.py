@@ -25,9 +25,11 @@ def db():
       accession TEXT, line INT, ticker TEXT, issuer TEXT, owner TEXT, role TEXT,
       code TEXT, direction TEXT, shares REAL, price REAL, value REAL,
       trade_date TEXT, filed_date TEXT, url TEXT, PRIMARY KEY(accession, line));
-    CREATE TABLE IF NOT EXISTS congress_trades(
-      id TEXT PRIMARY KEY, politician TEXT, chamber TEXT, ticker TEXT, type TEXT,
-      amount_min REAL, amount_max REAL, trade_date TEXT, disclosed_date TEXT, source TEXT);
+    CREATE TABLE IF NOT EXISTS congress_trades(id TEXT PRIMARY KEY, politician TEXT, party TEXT, chamber TEXT,
+      ticker TEXT, asset TEXT, type TEXT, owner TEXT, amount_min REAL, amount_max REAL,
+      trade_date TEXT, disclosed_date TEXT, url TEXT);
+    CREATE TABLE IF NOT EXISTS member_committees(name TEXT, committee TEXT, PRIMARY KEY(name, committee));
+    CREATE TABLE IF NOT EXISTS ticker_sic(ticker TEXT PRIMARY KEY, sic INT, sic_desc TEXT);
     CREATE TABLE IF NOT EXISTS house_filings(
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
     """)
@@ -135,6 +137,67 @@ def ingest_house_index(year):
         n += 1
     c.commit(); print(n, "House PTR filings")
 
+# ---------- Committees & industries ("trades what they regulate") ----------
+LEG = "https://unitedstates.github.io/congress-legislators/"
+norm = lambda n: re.sub(r"[^a-z ]", "", re.sub(r"\b[a-z]\.? ", " ", (n or "").lower())).split()
+
+def ingest_committees():
+    """Map each member (by several name spellings) to their current committees. Free, no key."""
+    comms = {c["thomas_id"]: c["name"] for c in json.loads(get(LEG + "committees-current.json"))}
+    members = json.loads(get(LEG + "committee-membership-current.json"))
+    names = {}
+    for l in json.loads(get(LEG + "legislators-current.json")):
+        n = l["name"]
+        names[l["id"]["bioguide"]] = {n.get("official_full", ""), f'{n["first"]} {n["last"]}', f'{n.get("nickname", n["first"])} {n["last"]}'}
+    c = db(); c.execute("DELETE FROM member_committees")
+    for cid, people in members.items():
+        if cid not in comms: continue  # top-level committees only
+        for m in people:
+            for nm in names.get(m.get("bioguide"), {m.get("name", "")}):
+                if nm.strip(): c.execute("INSERT OR IGNORE INTO member_committees VALUES(?,?)", (" ".join(norm(nm)), comms[cid]))
+    c.commit(); print(c.execute("SELECT COUNT(DISTINCT committee) FROM member_committees").fetchone()[0], "committees")
+
+def ingest_sectors():
+    """SEC industry (SIC) code for each traded ticker, cached. Free, needs SEC_USER_AGENT."""
+    c = db()
+    tick = {v["ticker"]: v["cik_str"] for v in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
+    todo = [t for (t,) in c.execute("SELECT DISTINCT ticker FROM congress_trades WHERE ticker IS NOT NULL "
+                                    "AND ticker NOT IN (SELECT ticker FROM ticker_sic)")]
+    for t in todo:
+        cik = tick.get(t.upper().replace(".", "-"))
+        sic, desc = None, None
+        if cik:
+            time.sleep(0.12)
+            try:
+                d = json.loads(get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json"))
+                sic, desc = int(d.get("sic") or 0) or None, d.get("sicDescription")
+            except Exception as e: print("sic err", t, e)
+        c.execute("INSERT OR REPLACE INTO ticker_sic VALUES(?,?,?)", (t, sic, desc))
+    c.commit(); print(len(todo), "tickers classified")
+
+# committee keyword -> SIC ranges it oversees
+OVERSIGHT = [
+    ("armed services", [(3480, 3489), (3720, 3729), (3760, 3769), (3795, 3795), (3812, 3812), (3730, 3732)]),
+    ("intelligence", [(3812, 3812), (7370, 7379), (3760, 3769)]),
+    ("homeland security", [(3812, 3812), (7370, 7379), (3720, 3729)]),
+    ("financial services", [(6000, 6799)]), ("banking", [(6000, 6799)]),
+    ("energy", [(1000, 1499), (2900, 2999), (4900, 4991)]),
+    ("natural resources", [(1000, 1499), (2400, 2499)]), ("environment", [(1300, 1399), (2800, 2899), (4900, 4991)]),
+    ("energy and commerce", [(2830, 2836), (3840, 3851), (8000, 8099), (6324, 6324), (4800, 4899), (7370, 7379)]),
+    ("health, education, labor", [(2830, 2836), (3840, 3851), (8000, 8099), (6324, 6324), (8200, 8299)]),
+    ("agriculture", [(100, 999), (2000, 2099), (2870, 2879), (5140, 5159)]),
+    ("transportation", [(3710, 3716), (3720, 3729), (4000, 4799)]),
+    ("commerce, science", [(3710, 3716), (4000, 4799), (4800, 4899), (7370, 7379), (3670, 3679)]),
+    ("science, space", [(3760, 3769), (3670, 3679), (7370, 7379)]),
+    ("veterans", [(8000, 8099), (2830, 2836)]),
+    ("judiciary", [(7370, 7379)]),
+]
+
+def oversight(committees, sic):
+    if not sic: return []
+    return sorted({cm for cm in committees for kw, rs in OVERSIGHT
+                   if kw in cm.lower() and any(a <= sic <= b for a, b in rs)})
+
 # ---------- Export for GitHub Pages ----------
 QUERIES = {
     "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url "
@@ -157,6 +220,14 @@ def export(out="docs/data", keep_days=90):
     os.makedirs(out, exist_ok=True)
     for name, sql in QUERIES.items():
         rows = [dict(r) for r in c.execute(sql)]
+        if name == "congress":
+            mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT * FROM ticker_sic")}
+            for n, cm in c.execute("SELECT * FROM member_committees"): mc.setdefault(n, []).append(cm)
+            for r in rows:
+                cms = mc.get(" ".join(norm(r["politician"])), [])
+                sic, desc = sics.get(r["ticker"], (None, None))
+                r["committees"], r["industry"] = cms, desc
+                r["oversees"] = oversight(cms, sic)
         json.dump(rows, open(f"{out}/{name}.json", "w"), separators=(",", ":"))
     json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}, open(f"{out}/meta.json", "w"))
     print("exported")
@@ -164,8 +235,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()
