@@ -96,6 +96,7 @@ def ingest_congress():
     if not url: sys.exit("Set CONGRESS_API_URL (see README)")
     data = json.loads(get(url))
     if isinstance(data, dict): data = data.get("data") or data.get("results") or []
+    if data: print("sample:", json.dumps(data[0])[:1500])
     c = db()
     for r in data:
         key = "|".join(str(r.get(k)) for k in ("politician", "ticker", "type", "transactionDate", "amountMin"))
