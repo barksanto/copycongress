@@ -89,21 +89,32 @@ def ingest_insiders(days):
 
 # ---------- Congress ----------
 def ingest_congress():
-    """Generic adapter: expects a JSON list (or {data:[...]}) with fields like
-    politician, chamber, ticker, type, amountMin, amountMax, transactionDate, disclosureDate.
-    Swap providers by changing CONGRESS_API_URL / field map below."""
+    """Generic adapter for a congress-trades JSON API (list or {data:[...]}).
+    Field names are matched against several common schemas (Eulerpool, FMP-style, etc.)."""
     url = os.environ.get("CONGRESS_API_URL")
     if not url: sys.exit("Set CONGRESS_API_URL (see README)")
+    if "limit=" not in url: url += ("&" if "?" in url else "?") + "limit=1000"
     data = json.loads(get(url))
     if isinstance(data, dict): data = data.get("data") or data.get("results") or []
-    if data: print("sample:", json.dumps(data[0])[:1500])
+    pick = lambda r, *ks: next((r[k] for k in ks if r.get(k) not in (None, "")), None)
+    num = lambda v: float(v) if v not in (None, "") else None
     c = db()
+    cols = [x[1] for x in c.execute("PRAGMA table_info(congress_trades)")]
+    if "party" not in cols:
+        c.execute("DROP TABLE congress_trades")
+        c.execute("""CREATE TABLE congress_trades(id TEXT PRIMARY KEY, politician TEXT, party TEXT, chamber TEXT,
+                     ticker TEXT, asset TEXT, type TEXT, owner TEXT, amount_min REAL, amount_max REAL,
+                     trade_date TEXT, disclosed_date TEXT, url TEXT)""")
     for r in data:
-        key = "|".join(str(r.get(k)) for k in ("politician", "ticker", "type", "transactionDate", "amountMin"))
-        c.execute("INSERT OR IGNORE INTO congress_trades VALUES(?,?,?,?,?,?,?,?,?,?)",
-                  (key, r.get("politician"), r.get("chamber"), r.get("ticker"), r.get("type"),
-                   r.get("amountMin"), r.get("amountMax"), r.get("transactionDate"),
-                   r.get("disclosureDate"), url.split("?")[0]))
+        rid = str(pick(r, "id", "source_id") or "|".join(str(r.get(k)) for k in sorted(r)))
+        c.execute("INSERT OR REPLACE INTO congress_trades VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+            rid, pick(r, "politician", "representative", "senator", "name"), pick(r, "party"),
+            (pick(r, "chamber") or "").title() or None, pick(r, "symbol", "ticker"),
+            pick(r, "asset_description", "assetDescription", "asset"),
+            (pick(r, "tx_type", "type", "transactionType") or "").lower() or None, pick(r, "owner"),
+            num(pick(r, "tx_amount_low", "amountMin", "amount_min")), num(pick(r, "tx_amount_high", "amountMax", "amount_max")),
+            pick(r, "tx_date", "transactionDate", "transaction_date"), pick(r, "filing_date", "disclosureDate", "disclosure_date"),
+            pick(r, "source_url", "link", "url")))
     c.commit(); print(len(data), "congress rows")
 
 def ingest_house_index(year):
@@ -130,8 +141,8 @@ QUERIES = {
                  "FROM insider_trades WHERE direction IN ('buy','sell') ORDER BY filed_date DESC, value DESC LIMIT 3000"),
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
                  "WHERE direction='buy' AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
-    "congress": ("SELECT politician,chamber,ticker,type,amount_min,amount_max,trade_date,disclosed_date "
-                 "FROM congress_trades ORDER BY disclosed_date DESC LIMIT 3000"),
+    "congress": ("SELECT politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url "
+                 "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 3000"),
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
 }
 
