@@ -1,12 +1,17 @@
 name: Update data
 on:
   schedule:
-    - cron: "17 11 * * *"   # daily, ~6:17am ET
+    - cron: "17 11 * * *"     # full update, ~6:17am ET
+    - cron: "37 21 * * 1-5"   # light: after-close Form 4s, ~4:37pm ET
+    - cron: "37 1 * * 2-6"    # light: evening Form 4s before the overnight session, ~8:37pm ET
   workflow_dispatch:
     inputs:
       days:
         description: "Business days of Form 4s to pull"
         default: "1"
+      mode:
+        description: "full or light"
+        default: "full"
 permissions:
   contents: write
 concurrency: update
@@ -18,21 +23,34 @@ jobs:
       SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'InsiderTrack github.com/barksanto' }}
       CONGRESS_API_URL: ${{ secrets.CONGRESS_API_URL }}
       FEC_API_KEY: ${{ secrets.FEC_API_KEY }}
+      MODE: ${{ (github.event_name == 'workflow_dispatch' && inputs.mode) || (github.event.schedule == '17 11 * * *' && 'full') || 'light' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: python ingest.py insiders --days ${{ inputs.days || '1' }}
-      - run: python ingest.py house-index
-      - if: env.CONGRESS_API_URL != ''
+      - run: pip install -q pypdf
+      # light runs: just the real-time Form 4 feed
+      - run: python ingest.py live
+        continue-on-error: true
+      - if: env.MODE == 'full'
+        run: python ingest.py insiders --days ${{ inputs.days || '1' }}
+      - if: env.MODE == 'full'
+        run: python ingest.py house-index
+      - if: env.MODE == 'full' && env.CONGRESS_API_URL != ''
         run: python ingest.py congress
-      - run: python ingest.py committees
+      - if: env.MODE == 'full'
+        run: python ingest.py executive
         continue-on-error: true
-      - run: python ingest.py sectors
+      - if: env.MODE == 'full'
+        run: python ingest.py committees
         continue-on-error: true
-      - run: python ingest.py prices
+      - if: env.MODE == 'full'
+        run: python ingest.py sectors
         continue-on-error: true
-      - if: env.FEC_API_KEY != ''
+      - if: env.MODE == 'full'
+        run: python ingest.py prices
+        continue-on-error: true
+      - if: env.MODE == 'full' && env.FEC_API_KEY != ''
         run: python ingest.py fec
         continue-on-error: true
       - run: python ingest.py export
@@ -40,5 +58,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add data docs/data
-          git diff --cached --quiet || git commit -m "Data update $(date -u +%F)"
+          git diff --cached --quiet || git commit -m "Data update $(date -u +%F) ($MODE)"
           git pull --rebase -X theirs origin main && git push

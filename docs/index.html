@@ -101,7 +101,7 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .sheet{position:fixed;left:0;right:0;bottom:0;z-index:51;max-width:620px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;padding:10px 20px calc(22px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .35s cubic-bezier(.2,.8,.2,1);max-height:86vh;overflow:auto}
 .sheet.on{transform:none}
 .grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:0 auto 16px}
-.shh{display:flex;gap:14px;align-items:center}.shh h3{font:700 22px "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em}.shh p{color:var(--mute);font-size:13px;margin-top:2px}
+.shh .av{flex-shrink:0}.shh{display:flex;gap:14px;align-items:center}.shh h3{font:700 22px "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em}.shh p{color:var(--mute);font-size:13px;margin-top:2px}
 .shv{display:flex;align-items:baseline;gap:10px;margin:18px 0 4px}.shv b{font:700 34px "Space Grotesk",Inter,sans-serif;letter-spacing:-.03em}
 .kvs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:16px 0}.kvs div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .kvs small{display:block;color:var(--dim);font-size:11px;margin-bottom:3px}.kvs b{font:600 14px Inter;word-break:break-word}
@@ -153,7 +153,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  <nav class="tabs" id="tabs">
   <button class="tab on" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
   <button class="tab" data-v="double">⚡ Double signal<span class="c" id="c-double"></span></button>
-  <button class="tab" data-v="congress">Congress trades<span class="c" id="c-congress"></span></button>
+  <button class="tab" data-v="congress">Congress &amp; Cabinet<span class="c" id="c-congress"></span></button>
   <button class="tab" data-v="house">House filings<span class="c" id="c-house"></span></button>
  </nav>
  <div class="tools" id="tools"></div>
@@ -191,6 +191,8 @@ function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_d
   a.forEach(x=>{if(!isB(x))return;const prior=a.filter(y=>isB(y)&&y.trade_date<x.trade_date),sold=a.find(y=>isS(y)&&y.trade_date>=x.trade_date);
    x._prior=prior.length;x._first=prior[0]?.trade_date;x._sold=sold?.trade_date;
    x._held=Math.max(0,Math.round(((sold?new Date(sold.trade_date):new Date())-new Date(x.trade_date))/864e5))})})}
+const isEx=x=>x.chamber==="Executive";
+const ah=x=>{const t=x.filed_at;if(!t||t.length<16)return false;const h=+t.slice(11,13)+ +t.slice(14,16)/60;return h>=16||h<9.5};
 const heldTxt=x=>x._held==null?"":x._sold?`sold after ${x._held}d`:`<b class="hold">● still holding</b> · ${x._held}d`;
 const ownTxt=x=>x.owned_after==null?"":x.owned_after>0?`owns ${(+x.owned_after).toLocaleString()} sh after`:"exited position";
 const ord=n=>n+(["th","st","nd","rd"][(n%100>10&&n%100<14)?0:n%10]||"th");
@@ -224,7 +226,8 @@ function rank(){
 function tools(){
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
- if(v==="congress")f.push(["sep"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
+ if(v==="congress")f.push(["sep"],[1,"🏛️ Cabinet","ex"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
+ if(v==="insiders")f.push([1,"🌙 After close","ah"]);
  if(v==="insiders")f.push(["sep"],[1e5,"$100K+","min"],[1e6,"$1M+","min"],[1e7,"$10M+","min"]);
  $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${S[k]===val?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
   +(S.ticker?`<span class="active-f">Ticker <b id="clr">${esc(S.ticker)} ✕</b></span>`:"");
@@ -232,8 +235,8 @@ function tools(){
 function rows(){
  const q=S.q.toLowerCase(),T=S.ticker;
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
- if(S.view==="insiders")return D.insiders.filter(x=>(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
- if(S.view==="congress")return D.congress.filter(x=>(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
+ if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
+ if(S.view==="congress")return D.congress.filter(x=>(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
  if(S.view==="double")return D.double.filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.issuer,...x.mem,...x.ins));
  return D.house.filter(x=>hit(x.name,x.district));
 }
@@ -248,14 +251,14 @@ function render(){
    <div class="meta"><span class="pill n">⚡ Both buying</span><span>${x.it.length+x.ct.length} purchases</span></div>
    <div class="amt"><span class="pill n">⚡ Both</span><b class="up">${money(x.iv)}</b><span>insiders · +${money(x.cmin)}–${money(x.cmax)} Congress</span></div></div>`}
   if(S.view==="insiders"){const up=x.direction==="buy",c=up?"up":"down",p=`<span class="pill ${c}">${up?"▲ Buy":"▼ Sell"}</span>`;
-   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}<span>${nice(x.issuer)}</span></div>
+   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:#f5c26b;background:rgba(245,194,107,.12)">🌙 After close</span>':""}<span>${nice(x.issuer)}</span></div>
    <div class="person">${nice(x.owner)}<br><small>${nice(x.role)||"Insider"}</small></div>
    <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`Sold ${md(x.trade_date)} · ${ownTxt(x)||"filed "+ago(x.filed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.value)}</b><span>${(+x.shares).toLocaleString()} sh @ $${(+x.price).toFixed(2)}</span><br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">SEC filing</a></div></div>`}
   if(S.view==="congress"){const up=/purch|buy/i.test(x.type||""),c=up?"up":/sale|sell/i.test(x.type||"")?"down":"n",p=`<span class="pill ${c}">${up?"▲ Buy":c==="down"?"▼ Sell":esc(x.type||"Trade")}</span>`,
    pt=(x.party||"")[0],pc=pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"#9aa";
    return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}<span>${nice(x.asset)}</span></div>
-   <div class="person"><b class="pname" data-p="${esc(x.politician)}">${esc(x.politician)}</b>${x.oversees?.length?' <span class="reg" title="Sits on a committee overseeing this industry">⚖️</span>':""}${x.pac_total?' <span class="reg" title="Company PAC donated to this member">💰</span>':""}<br><small style="color:${pc};background:${pc}22">${pt?esc(pt)+" · ":""}${esc(x.chamber||"Congress")}${x.owner&&x.owner!=="self"?" · "+esc(x.owner):""}</small></div>
+   <div class="person"><b class="pname" data-p="${esc(x.politician)}">${esc(x.politician)}</b>${x.oversees?.length?' <span class="reg" title="Sits on a committee overseeing this industry">⚖️</span>':""}${x.pac_total?' <span class="reg" title="Company PAC donated to this member">💰</span>':""}<br>${isEx(x)?`<small style="color:var(--gold)">🏛️ ${esc((x.title||"Executive branch").split(",")[0])}</small>`:`<small style="color:${pc};background:${pc}22">${pt?esc(pt)+" · ":""}${esc(x.chamber||"Congress")}${x.owner&&x.owner!=="self"?" · "+esc(x.owner):""}</small>`}</div>
    <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`${c==="down"?"Sold":"Traded"} ${md(x.trade_date)} · disclosed ${ago(x.disclosed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.amount_min)}–${money(x.amount_max)}</b><span>reported range</span>${x.url?`<br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">Filing</a>`:""}</div></div>`}
   const ini=(x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2);
@@ -272,16 +275,17 @@ function sheet(x){let h="";const v=S.view;
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.issuer)}</p></div></div>
   <div class="shv"><b class="${up?"up":"down"}" style="color:var(--${up?"up":"down"})">${money(x.value)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Insider buy":"▼ Insider sell"}</span></div>
   ${kv([[up?"Purchased":"Sold",md(x.trade_date)],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)],...(up?[["Status",x.owned_after!=null?(x.owned_after>0?`Holding ${(+x.owned_after).toLocaleString()} sh`:"Fully exited"):x._sold?`Sold ${md(x._sold)} (${x._held}d)`:`Still holding · ${x._held} days`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),["Insider",nice(x.owner)],["Role",nice(x.role)||"Insider"],["Shares",(+x.shares).toLocaleString()],["Shares owned after",x.owned_after==null?"":x.owned_after>0?(+x.owned_after).toLocaleString():"0 (fully exited)"],["Price","$"+(+x.price).toFixed(2)]])}
+  ${ah(x)?`<div class="flag">🌙 <span>Filed after the market close. With 23/5 trading, this stock can still trade in the overnight session (9pm–4am ET) before tomorrow's open.</span></div>`:""}
   <div class="acts">${act("Official SEC filing","sec.gov ↗",x.url,1)}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.issuer}" stock`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("More from this insider","search →","",0,`data-go="q" data-v="${esc(x.owner)}"`)}</div>`}
  else if(v==="congress"){const up=isBuy(x.type),lag=days(x.trade_date,x.disclosed_date);
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.asset)}</p></div></div>
   <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>
   ${x.ret!=null?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
-  ${x.oversees?.length?`<div class="flag" style="color:#ffb4c0;background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} sits on the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
+  ${x.oversees?.length?`<div class="flag" style="color:#ffb4c0;background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
   ${x.pac_total?`<div class="flag" style="color:#a8f0d4;background:rgba(34,211,154,.08);border-color:rgba(34,211,154,.35)">💰 <span>Committees tied to <b>${nice(x.asset)}</b> gave <b>${money(x.pac_total)}</b> to ${esc(x.politician)}'s campaign across ${x.pac_n} contribution${x.pac_n>1?"s":""} since 2023.</span></div>`:""}
   ${lag>45?`<div class="flag">⚠️ <span>Disclosed <b>${lag} days</b> after the trade, past the STOCK Act's 45-day deadline.</span></div>`:""}
-  ${kv([[up?"Purchased":"Traded",md(x.trade_date)],["Disclosed",md(x.disclosed_date)+" · "+ago(x.disclosed_date)],...(up?[["Status",x._sold?`Sold ${md(x._sold)} after ${x._held} days`:`Likely still holding · ${x._held} days (no sale disclosed)`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),["Member",`<span class="pname" data-p="${esc(x.politician)}">${esc(x.politician)} ›</span>`],["Party · Chamber",esc([x.party,x.chamber].filter(Boolean).join(" · "))],["Owner",esc(x.owner||"")],["Industry",nice(x.industry)],["Committees",x.committees?.length?esc(x.committees.join(", ")):""],["Disclosure lag",lag!=null?lag+" days":""]])}
+  ${kv([[up?"Purchased":"Traded",md(x.trade_date)],["Disclosed",md(x.disclosed_date)+" · "+ago(x.disclosed_date)],...(up?[["Status",x._sold?`Sold ${md(x._sold)} after ${x._held} days`:`Likely still holding · ${x._held} days (no sale disclosed)`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),[isEx(x)?"Official":"Member",`<span class="pname" data-p="${esc(x.politician)}">${esc(x.politician)} ›</span>`],...(isEx(x)?[["Title",esc(x.title||"")],["Agency",esc(x.agency||"")]]:[["Party · Chamber",esc([x.party,x.chamber].filter(Boolean).join(" · "))]]),["Owner",esc(x.owner||"")],["Industry",nice(x.industry)],[isEx(x)?"":"Committees",isEx(x)?"":x.committees?.length?esc(x.committees.join(", ")):""],["Disclosure lag",lag!=null?lag+" days":""]])}
   <div class="acts">${act("Official disclosure","PDF ↗",x.url,1)}${x.pac_url?act("See the PAC contributions","FEC.gov ↗",x.pac_url):""}${act("News: "+esc(x.politician)+" + "+esc(x.ticker||"stock"),"Google News ↗",gnews(`"${x.politician}" ${x.asset||x.ticker||""}`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("All trades by "+esc(x.politician),"search →","",0,`data-go="q" data-v="${esc(x.politician)}"`)}</div>`}
  else if(v==="double"){
@@ -298,16 +302,16 @@ const pct=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%";
 function member(name){const T=D.congress.filter(x=>x.politician===name),f=T[0]||{},mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
  const B=T.filter(x=>isBuy(x.type)&&x.ret!=null),w=B.reduce((a,x)=>a+mid(x),0);
  const ror=w?B.reduce((a,x)=>a+x.ret*mid(x),0)/w:null,spy=w?B.reduce((a,x)=>a+(x.spy_ret??0)*mid(x),0)/w:null;
- const wins=B.filter(x=>x.ret>(x.spy_ret??0)).length,vol=T.reduce((a,x)=>a+mid(x),0),pt=(f.party||"")[0],pc=pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"#9aa";
+ const wins=B.filter(x=>x.ret>(x.spy_ret??0)).length,vol=T.reduce((a,x)=>a+mid(x),0),pt=(f.party||"")[0],pc=isEx(f)?"#f5c26b":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"#9aa";
  const flags=T.filter(x=>x.oversees?.length).length,pac=T.filter(x=>x.pac_total).length,late=T.filter(x=>{const l=days(x.trade_date,x.disclosed_date);return l>45}).length;
  const nw=name.replace(/,.*$/,"").split(" ").filter(w=>/^[A-Z][a-z]/.test(w)),ini=(nw[0]?.[0]||"")+(nw.length>1?nw[nw.length-1][0]:"");
- $("#shc").innerHTML=`<div class="shh"><div class="av" style="background:${pc}22;color:${pc}">${esc(ini)}</div><div><h3>${esc(name)}</h3><p>${esc([f.party,f.chamber].filter(Boolean).join(" · "))}</p></div></div>
+ $("#shc").innerHTML=`<div class="shh"><div class="av" style="background:${pc}22;color:${pc}">${esc(ini)}</div><div><h3>${esc(name)}</h3><p>${isEx(f)?"🏛️ "+esc(f.title&&f.agency&&f.title.includes(f.agency)?f.title:[f.title,f.agency].filter(Boolean).join(" · ")):esc([f.party,f.chamber].filter(Boolean).join(" · "))}</p></div></div>
  <div class="shv"><b style="color:var(--${ror==null?"text":ror>=0?"up":"down"})">${ror==null?"—":pct(ror)}</b><span class="pill n">Est. return on buys</span></div>
  <div style="font-size:13px;color:var(--mute)">${spy!=null?`S&P 500 over the same holding periods: <b style="color:var(--text)">${pct(spy)}</b> · ${ror>=spy?`<b style="color:var(--up)">beating the market by ${((ror-spy)*100).toFixed(1)} pts</b>`:`<b style="color:var(--down)">trailing the market by ${((spy-ror)*100).toFixed(1)} pts</b>`}`:"Not enough priced buys yet."}</div>
  ${kv([["Disclosed trades",T.length],["Priced buys",B.length],["Buys beating S&P",B.length?`${wins} of ${B.length}`:"—"],["Est. volume",money(vol)],["⚖️ Oversight trades",flags],["💰 PAC-linked trades",pac],["⚠️ Late disclosures",late]])}
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
- ${f.committees?.length?`<div class="names"><b>Committees:</b> ${f.committees.map(esc).join(", ")}</div>`:""}
+ ${f.committees?.length?`<div class="names"><b>${isEx(f)?"Agency":"Committees"}:</b> ${f.committees.map(esc).join(", ")}</div>`:""}
  <div class="names" style="font-size:12px">Weighted by the midpoint of each reported range, from purchase date to today. Covers recent disclosures only, not their full portfolio.</div>
  <div class="acts">${act("All trades by "+esc(name),"view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(name)}"`)}${act("News about "+esc(name)+"'s trades","Google News ↗",gnews(`"${name}" stock trades`))}</div>`;
  $("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
@@ -321,8 +325,8 @@ document.addEventListener("click",e=>{
   S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"});return}
  if(e.target.closest("a"))return;
  const pn=e.target.closest("[data-p]");if(pn){e.preventDefault();member(pn.dataset.p);return}
- const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:tab.dataset.v,dir:"",min:0,reg:0,pac:0,ticker:"",n:40});tools();render();return}
- const ch=e.target.closest(".chip");if(ch){const k=ch.dataset.k,nm=["min","reg","pac"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=40;tools();render();return}
+ const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:tab.dataset.v,dir:"",min:0,reg:0,pac:0,ex:0,ah:0,ticker:"",n:40});tools();render();return}
+ const ch=e.target.closest(".chip");if(ch){const k=ch.dataset.k,nm=["min","reg","pac","ex","ah"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=40;tools();render();return}
  if(e.target.id==="clr"){S.ticker="";tools();render();return}
  if(e.target.closest(".sheet"))return;
  const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}

@@ -36,8 +36,11 @@ def db():
     CREATE TABLE IF NOT EXISTS house_filings(
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
     """)
-    try: c.execute("ALTER TABLE insider_trades ADD COLUMN owned_after REAL")
-    except sqlite3.OperationalError: pass
+    for tbl, col in [("insider_trades", "owned_after REAL"), ("insider_trades", "filed_at TEXT"),
+                     ("congress_trades", "agency TEXT"), ("congress_trades", "title TEXT")]:
+        try: c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col}")
+        except sqlite3.OperationalError: pass
+    c.execute("CREATE TABLE IF NOT EXISTS exec_filings(url TEXT PRIMARY KEY, name TEXT, done TEXT)")
     return c
 
 # ---------- SEC Form 4 ----------
@@ -70,6 +73,33 @@ def parse_form4(xml, accession, filed, url):
                      txt(t, "transactionDate/value"), filed, url, float(after) if after else None))
     return rows
 
+def add_form4(c, url, acc, filed, filed_at=None):
+    if c.execute("SELECT 1 FROM insider_trades WHERE accession=?", (acc,)).fetchone(): return
+    time.sleep(0.12)  # stay under SEC's 10 req/s
+    try:
+        raw = get(url).decode("utf-8", "ignore")
+        m = re.search(r"<XML>\s*(.*?)\s*</XML>", raw, re.S)
+        if m: c.executemany("INSERT OR IGNORE INTO insider_trades(accession,line,ticker,issuer,owner,role,code,direction,shares,price,value,trade_date,filed_date,url,owned_after,filed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            [r + (filed_at,) for r in parse_form4(m.group(1), acc, filed, url)])
+    except Exception as e: print("err", url, e)
+
+def ingest_live():
+    """Latest Form 4s from EDGAR's real-time feed (for evening/overnight runs, 23/5 market)."""
+    c, n = db(), 0
+    for start in range(0, 400, 100):
+        xml = get(f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&owner=include&count=100&start={start}&output=atom").decode("utf-8", "ignore")
+        ents = re.findall(r"<entry>(.*?)</entry>", xml, re.S)
+        if not ents: break
+        for e in ents:
+            href = re.search(r'<link[^>]+href="([^"]+)"', e); upd = re.search(r"<updated>([^<]+)</updated>", e)
+            if not href or "/Archives/" not in href.group(1): continue
+            url = re.sub(r"-index\.html?$", ".txt", href.group(1))
+            acc = url.rsplit("/", 1)[-1].replace(".txt", "")
+            ts = upd.group(1) if upd else None
+            add_form4(c, url, acc, (ts or dt.date.today().isoformat())[:10], ts); n += 1
+        c.commit()
+    print(n, "live Form 4 entries checked")
+
 def ingest_insiders(days):
     c, d, done = db(), dt.date.today(), 0
     while done < days:
@@ -85,14 +115,7 @@ def ingest_insiders(days):
             path = re.split(r"\s{2,}", ln.strip())[-1]
             url = "https://www.sec.gov/Archives/" + path
             acc = path.rsplit("/", 1)[-1].replace(".txt", "")
-            if c.execute("SELECT 1 FROM insider_trades WHERE accession=?", (acc,)).fetchone(): continue
-            time.sleep(0.12)  # stay under SEC's 10 req/s
-            try:
-                raw = get(url).decode("utf-8", "ignore")
-                m = re.search(r"<XML>\s*(.*?)\s*</XML>", raw, re.S)
-                if m: c.executemany("INSERT OR IGNORE INTO insider_trades(accession,line,ticker,issuer,owner,role,code,direction,shares,price,value,trade_date,filed_date,url,owned_after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                                    parse_form4(m.group(1), acc, d.isoformat(), url))
-            except Exception as e: print("err", url, e)
+            add_form4(c, url, acc, d.isoformat())
         c.commit(); print("done", d)
 
 # ---------- Congress ----------
@@ -115,7 +138,7 @@ def ingest_congress():
                      trade_date TEXT, disclosed_date TEXT, url TEXT)""")
     for r in data:
         rid = str(pick(r, "id", "source_id") or "|".join(str(r.get(k)) for k in sorted(r)))
-        c.execute("INSERT OR REPLACE INTO congress_trades VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        c.execute("INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             rid, pick(r, "politician", "representative", "senator", "name"), pick(r, "party"),
             (pick(r, "chamber") or "").title() or None, pick(r, "symbol", "ticker"),
             pick(r, "asset_description", "assetDescription", "asset"),
@@ -142,6 +165,58 @@ def ingest_house_index(year):
                    f"https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/{year}/{doc}.pdf"))
         n += 1
     c.commit(); print(n, "House PTR filings")
+
+# ---------- Executive branch (OGE Form 278-T, text PDFs from Integrity.gov) ----------
+OGE = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
+TX = re.compile(r"(?:^|\s)\d{1,4}\s+(?P<desc>.+?)\s+(?P<type>Purchase|Sale(?:\s*\((?:Partial|Full)\))?|Exchange)\s+"
+                r"(?P<date>\d{2}/\d{2}/\d{4})\s+(?:Yes|No)\s+(?:Spouse/DC\s+)?(?P<amt>\$[\d,]+\s*-\s*\$[\d,]+|Over\s+\$[\d,]+)", re.I)
+
+def ingest_exec(days=200, max_pdfs=60):
+    from pypdf import PdfReader
+    c, recs, start = db(), [], 0
+    cutoff = (dt.date.today() - dt.timedelta(days=days))
+    while True:
+        d = json.loads(get(f"{OGE}?start={start}&length=100", {"Accept": "application/json"}))
+        page = d.get("data") or []
+        recs += page; start += len(page)
+        if not page or start >= int(d.get("recordsTotal") or 0) or start > 20000: break
+    todo = []
+    for r in recs:
+        m = re.search(r'href=["\']([^"\']+\.pdf)["\']', r.get("type") or "", re.I)
+        if not m or not re.search(r"278[\s-]*T", r.get("type") or "", re.I): continue
+        if re.search(r"trump,\s*donald", r.get("name") or "", re.I): continue  # scanned; handled separately later
+        try: when = dt.datetime.strptime((r.get("docDate") or "")[:10], "%m/%d/%Y").date()
+        except ValueError:
+            try: when = dt.date.fromisoformat((r.get("docDate") or "")[:10])
+            except ValueError: continue
+        if when < cutoff: continue
+        url = m.group(1) if m.group(1).startswith("http") else "https://extapps2.oge.gov" + m.group(1)
+        if c.execute("SELECT 1 FROM exec_filings WHERE url=?", (url,)).fetchone(): continue
+        todo.append((url, r, when))
+    print(len(recs), "OGE records;", len(todo), "new 278-T filings")
+    for url, r, when in todo[:max_pdfs]:
+        time.sleep(0.5)
+        try:
+            text = " ".join(" ".join((pg.extract_text() or "").split()) for pg in PdfReader(io.BytesIO(get(url.replace(" ", "%20")))).pages)
+        except Exception as e: print("pdf err", url, e); continue
+        text = re.sub(r"#\s*DESCRIPTION.*?AMOUNT", " ", text, flags=re.S | re.I)
+        last, _, first = (r.get("name") or "").partition(",")
+        name = f"{first.split()[0] if first.split() else ''} {last}".strip()
+        n = 0
+        for i, m in enumerate(TX.finditer(text)):
+            desc = m.group("desc").strip()
+            if len(desc) > 160: desc = desc[-160:]
+            tk = re.findall(r"\(([A-Z][A-Z.\-]{0,5})\)", desc)
+            lo_hi = [float(x.replace(",", "")) for x in re.findall(r"\$([\d,]+)", m.group("amt"))]
+            c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
+                         trade_date,disclosed_date,url,agency,title) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (f"{url}#{i}", name, None, "Executive", tk[-1] if tk else None, re.sub(r"\s*\([A-Z.\-]{1,6}\)\s*$", "", desc),
+                       m.group("type").lower(), None, lo_hi[0] if lo_hi else None, lo_hi[-1] if len(lo_hi) > 1 else None,
+                       dt.datetime.strptime(m.group("date"), "%m/%d/%Y").date().isoformat(), when.isoformat(), url,
+                       r.get("agency"), r.get("title")))
+            n += 1
+        c.execute("INSERT OR REPLACE INTO exec_filings VALUES(?,?,date('now'))", (url, name))
+        c.commit(); print(n, "trades:", name, "-", r.get("title"))
 
 # ---------- Committees & industries ("trades what they regulate") ----------
 LEG = "https://unitedstates.github.io/congress-legislators/"
@@ -195,7 +270,8 @@ def ingest_fec(max_calls=500):
     c, calls = db(), 0
     pairs = c.execute("""SELECT DISTINCT t.politician, t.chamber, t.ticker, t.asset FROM congress_trades t
                          LEFT JOIN fec_pac f ON f.name=t.politician AND f.ticker=t.ticker
-                         WHERE t.ticker IS NOT NULL AND t.asset IS NOT NULL AND f.name IS NULL""").fetchall()
+                         WHERE t.ticker IS NOT NULL AND t.asset IS NOT NULL AND f.name IS NULL
+                         AND COALESCE(t.chamber,'') != 'Executive'""").fetchall()
     for name, chamber, ticker, asset in pairs:
         if calls >= max_calls: break
         cid = c.execute("SELECT committee_id FROM fec_candidates WHERE name=?", (name,)).fetchone()
@@ -274,6 +350,12 @@ OVERSIGHT = [
     ("science, space", [(3760, 3769), (3670, 3679), (7370, 7379)]),
     ("veterans", [(8000, 8099), (2830, 2836)]),
     ("judiciary", [(7370, 7379)]),
+    ("defense", [(3480, 3489), (3720, 3729), (3760, 3769), (3795, 3795), (3812, 3812), (3730, 3732), (8711, 8711)]),
+    ("treasury", [(6000, 6799)]), ("securities and exchange", [(6000, 6799)]), ("federal reserve", [(6000, 6799)]),
+    ("health and human", [(2830, 2836), (3840, 3851), (8000, 8099), (6324, 6324)]), ("food and drug", [(2830, 2836), (3840, 3851), (2000, 2099)]),
+    ("interior", [(1000, 1499), (2400, 2499)]), ("environmental protection", [(1300, 1399), (2800, 2899), (2900, 2999), (4900, 4991)]),
+    ("aeronautics", [(3720, 3729), (3760, 3769), (3812, 3812)]), ("communications commission", [(4800, 4899)]),
+    ("department of commerce", [(3670, 3679), (7370, 7379), (4800, 4899), (3570, 3579)]),
 ]
 
 def oversight(committees, sic):
@@ -283,12 +365,12 @@ def oversight(committees, sic):
 
 # ---------- Export for GitHub Pages ----------
 QUERIES = {
-    "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url,owned_after "
+    "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url,owned_after,filed_at "
                  "FROM insider_trades WHERE direction IN ('buy','sell') ORDER BY filed_date DESC, value DESC LIMIT 3000"),
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
                  "WHERE direction='buy' AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
-    "congress": ("SELECT politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url "
-                 "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 3000"),
+    "congress": ("SELECT politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url,agency,title "
+                 "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 6000"),
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
 }
 
@@ -315,7 +397,7 @@ def export(out="docs/data", keep_days=90):
                 if sa and sb: r["spy_ret"] = round(sb / sa - 1, 4)
                 if (r["politician"], r["ticker"]) in pac:
                     r["pac_total"], r["pac_n"], r["pac_url"] = pac[(r["politician"], r["ticker"])]
-                cms = mc.get(" ".join(norm(r["politician"])), [])
+                cms = [r["agency"]] if r.get("chamber") == "Executive" and r.get("agency") else mc.get(" ".join(norm(r["politician"])), [])
                 sic, desc = sics.get(r["ticker"], (None, None))
                 r["committees"], r["industry"] = cms, desc
                 r["oversees"] = oversight(cms, sic)
@@ -326,8 +408,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()
