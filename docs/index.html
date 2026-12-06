@@ -126,6 +126,8 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .fbar .reset{background:none;border:0;color:var(--acc);font:600 12.5px Inter;cursor:pointer;padding:8px 4px}
 .count{font-size:12px;color:var(--dim);margin:10px 2px 0}
 @media(max-width:700px){.fbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:12px -18px 0;padding:0 18px}.fbar::-webkit-scrollbar{display:none}.fbar select{max-width:none;flex-shrink:0}}
+.tv{margin:14px -6px 4px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e1218;min-height:330px;position:relative}
+.tv .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:12px}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
@@ -220,7 +222,7 @@ function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_d
    x._held=Math.max(0,Math.round(((sold?new Date(sold.trade_date):new Date())-new Date(x.trade_date))/864e5))})})}
 const isEx=x=>x.chamber==="Executive";
 const ah=x=>{const t=x.filed_at;if(!t||t.length<16)return false;const h=+t.slice(11,13)+ +t.slice(14,16)/60;return h>=16||h<9.5};
-const heldTxt=x=>x._held==null?"":x._sold?`sold after ${x._held}d`:`<b class="hold">● still holding</b> · ${x._held}d`;
+const heldTxt=x=>x._held==null?"":x._sold?(x._held?`sold after ${x._held}d`:"sold same day"):`<b class="hold">● still holding</b> · ${x._held}d`;
 const ownTxt=x=>x.owned_after==null?"":x.owned_after>0?`owns ${(+x.owned_after).toLocaleString()} sh after`:"exited position";
 const ord=n=>n+(["th","st","nd","rd"][(n%100>10&&n%100<14)?0:n%10]||"th");
 const rpt=x=>x._prior?`<span class="rep" data-g="all">🔁 ${ord(x._prior+1)} buy</span>`:"";
@@ -349,34 +351,44 @@ const gnews=q=>"https://news.google.com/search?q="+encodeURIComponent(q);
 const days=(a,b)=>a&&b?Math.round((new Date(b)-new Date(a))/864e5):null;
 const act=(l,sub,href,pri,data)=>href?`<a class="act ${pri?"pri":""}" href="${esc(href)}" target="_blank" rel="noopener">${l}<span>${sub}</span></a>`:`<button class="act" ${data}>${l}<span>${sub}</span></button>`;
 const kv=a=>`<div class="kvs">${a.filter(x=>x[1]!=null&&x[1]!=="").map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("")}</div>`;
+const tvBox=t=>okT(t)?`<div class="tv" data-tv="${esc(t)}"><div class="ld">Loading chart…</div></div>`:"";
+function mountTV(){const el=document.querySelector("#shc [data-tv]");if(!el)return;
+ const w=document.createElement("div");w.className="tradingview-widget-container";w.innerHTML='<div class="tradingview-widget-container__widget"></div>';
+ const sc=document.createElement("script");sc.src="https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js";sc.async=true;
+ sc.textContent=JSON.stringify({symbols:[[el.dataset.tv+"|12M"]],chartOnly:false,width:"100%",height:330,locale:"en",colorTheme:"dark",autosize:false,
+  showVolume:false,showMA:false,hideDateRanges:false,hideMarketStatus:false,hideSymbolLogo:true,scalePosition:"right",scaleMode:"Normal",
+  fontFamily:"Inter, system-ui, sans-serif",fontSize:"11",noTimeScale:false,valuesTracking:"1",changeMode:"price-and-percent",chartType:"area",
+  lineWidth:2,lineType:0,lineColor:"#22d39a",topColor:"rgba(34,211,154,0.28)",bottomColor:"rgba(34,211,154,0)",backgroundColor:"rgba(14,18,24,1)",
+  gridLineColor:"rgba(30,38,49,0.6)",widgetFontColor:"#8492a6",dateRanges:["1d|1","1m|30","3m|60","12m|1D","60m|1W","all|1M"]});
+ w.appendChild(sc);el.appendChild(w);setTimeout(()=>el.querySelector(".ld")?.remove(),2500)}
 function sheet(x){let h="";const v=S.view;
  if(v==="insiders"){const up=x.direction==="buy";
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.issuer)}</p></div></div>
-  <div class="shv"><b class="${up?"up":"down"}" style="color:var(--${up?"up":"down"})">${money(x.value)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Insider buy":"▼ Insider sell"}</span></div>
+  <div class="shv"><b class="${up?"up":"down"}" style="color:var(--${up?"up":"down"})">${money(x.value)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Insider buy":"▼ Insider sell"}</span></div>${tvBox(x.ticker)}
   ${kv([[up?"Purchased":"Sold",md(x.trade_date)],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)],...(up?[["Status",x.owned_after!=null?(x.owned_after>0?`Holding ${(+x.owned_after).toLocaleString()} sh`:"Fully exited"):x._sold?`Sold ${md(x._sold)} (${x._held}d)`:`Still holding · ${x._held} days`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),["Insider",nice(x.owner)],["Role",nice(x.role)||"Insider"],["Shares",(+x.shares).toLocaleString()],["Shares owned after",x.owned_after==null?"":x.owned_after>0?(+x.owned_after).toLocaleString():"0 (fully exited)"],["Price","$"+(+x.price).toFixed(2)]])}
   ${ah(x)?`<div class="flag">🌙 <span>Filed after hours. With 23/5 trading, you can act in the overnight session (9pm–4am ET) before the next open.</span></div>`:""}
   <div class="acts">${act("Official SEC filing","sec.gov ↗",x.url,1)}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.issuer}" stock`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("More from this insider","search →","",0,`data-go="q" data-v="${esc(x.owner)}"`)}</div>`}
  else if(v==="congress"){const up=isBuy(x.type),lag=days(x.trade_date,x.disclosed_date);
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.asset)}</p></div></div>
-  <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>
+  <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>${tvBox(x.ticker)}
   ${x.ret!=null?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
   ${x.oversees?.length?`<div class="flag" style="color:#ffb4c0;background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
   ${x.pac_total?`<div class="flag" style="color:#a8f0d4;background:rgba(34,211,154,.08);border-color:rgba(34,211,154,.35)">💰 <span>Committees tied to <b>${nice(x.asset)}</b> gave <b>${money(x.pac_total)}</b> to ${esc(x.politician)}'s campaign across ${x.pac_n} contribution${x.pac_n>1?"s":""} since 2023.</span></div>`:""}
   ${lag>45?`<div class="flag">⚠️ <span>Disclosed <b>${lag} days</b> after the trade, past the STOCK Act's 45-day deadline.</span></div>`:""}
-  ${kv([[up?"Purchased":"Traded",md(x.trade_date)],["Disclosed",md(x.disclosed_date)+" · "+ago(x.disclosed_date)],...(up?[["Status",x._sold?`Sold ${md(x._sold)} after ${x._held} days`:`Likely still holding · ${x._held} days (no sale disclosed)`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),[isEx(x)?"Official":"Member",`<span class="pname" data-p="${esc(x.politician)}">${esc(x.politician)} ›</span>`],...(isEx(x)?[["Title",esc(x.title||"")],["Agency",esc(x.agency||"")]]:[["Party · Chamber",esc([x.party,x.chamber].filter(Boolean).join(" · "))]]),["Owner",esc(x.owner||"")],["Industry",nice(x.industry)],[isEx(x)?"":"Committees",isEx(x)?"":x.committees?.length?esc(x.committees.join(", ")):""],["Disclosure lag",lag!=null?lag+" days":""]])}
+  ${kv([[up?"Purchased":"Traded",md(x.trade_date)],["Disclosed",md(x.disclosed_date)+" · "+ago(x.disclosed_date)],...(up?[["Status",x._sold?(x._held?`Sold ${md(x._sold)} after ${x._held} days`:`Sold the same day (${md(x._sold)})`):`Likely still holding · ${x._held} days (no sale disclosed)`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),[isEx(x)?"Official":"Member",`<span class="pname" data-p="${esc(x.politician)}">${esc(x.politician)} ›</span>`],...(isEx(x)?[["Title",esc(x.title||"")],["Agency",esc(x.agency||"")]]:[["Party · Chamber",esc([x.party,x.chamber].filter(Boolean).join(" · "))]]),["Owner",esc(x.owner||"")],["Industry",nice(x.industry)],[isEx(x)?"":"Committees",isEx(x)?"":x.committees?.length?esc(x.committees.join(", ")):""],["Disclosure lag",lag!=null?lag+" days":""]])}
   <div class="acts">${act("Official disclosure","PDF ↗",x.url,1)}${x.pac_url?act("See the PAC contributions","FEC.gov ↗",x.pac_url):""}${act("News: "+esc(x.politician)+" + "+esc(x.ticker||"stock"),"Google News ↗",gnews(`"${x.politician}" ${x.asset||x.ticker||""}`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("All trades by "+esc(x.politician),"search →","",0,`data-go="q" data-v="${esc(x.politician)}"`)}</div>`}
  else if(v==="double"){
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker)}</h3><p>${nice(x.issuer)}</p></div></div>
-  <div class="flag">⚡ <span>Bought by <b>${x.ins.size} corporate insider${x.ins.size>1?"s":""}</b> and <b>${x.mem.size} member${x.mem.size>1?"s":""} of Congress</b> in recent filings.</span></div>
+  ${tvBox(x.ticker)}<div class="flag">⚡ <span>Bought by <b>${x.ins.size} corporate insider${x.ins.size>1?"s":""}</b> and <b>${x.mem.size} member${x.mem.size>1?"s":""} of Congress</b> in recent filings.</span></div>
   <div class="names"><b>Insiders:</b> ${[...x.ins].map(nice).join(", ")}<br><b>Congress:</b> ${[...x.mem].map(esc).join(", ")}</div>
   ${kv([["Insider buying",money(x.iv)],["Congress buying",money(x.cmin)+"–"+money(x.cmax)]])}
   <div class="acts">${act("Insider trades in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="insiders" data-v="${esc(x.ticker)}"`)}${act("Congress trades in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}"`)}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.issuer}" stock`))}</div>`}
  else{h=`<div class="shh"><div class="av" style="background:var(--accbg);color:#c4cbff">${esc((x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2))}</div><div><h3>${esc(x.name)}</h3><p>${esc(x.district)} · House</p></div></div>
   ${kv([["Report","Periodic Transaction Report"],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)]])}
   <div class="acts">${act("Open the filing","PDF ↗",x.url,1)}${act("Their trades on CopyCongress","view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(x.name.split(" ").slice(-1)[0])}"`)}${act("News: "+esc(x.name)+" stock trades","Google News ↗",gnews(`"${x.name}" stock trades`))}</div>`}
- $("#shc").innerHTML=h;$("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
+ $("#shc").innerHTML=h;mountTV();$("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
 const pct=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%";
 function member(name){const T=D.congress.filter(x=>x.politician===name),f=T[0]||{},mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
  const B=T.filter(x=>isBuy(x.type)&&x.ret!=null),w=B.reduce((a,x)=>a+mid(x),0);
