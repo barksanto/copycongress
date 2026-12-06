@@ -36,6 +36,8 @@ def db():
     CREATE TABLE IF NOT EXISTS house_filings(
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
     """)
+    try: c.execute("ALTER TABLE insider_trades ADD COLUMN owned_after REAL")
+    except sqlite3.OperationalError: pass
     return c
 
 # ---------- SEC Form 4 ----------
@@ -62,9 +64,10 @@ def parse_form4(xml, accession, filed, url):
         code = txt(t, "transactionCoding/transactionCode")
         shares = float(txt(t, "transactionAmounts/transactionShares/value") or 0)
         price = float(txt(t, "transactionAmounts/transactionPricePerShare/value") or 0)
+        after = txt(t, "postTransactionAmounts/sharesOwnedFollowingTransaction/value")
         rows.append((accession, i, ticker, issuer, owner, ", ".join(roles), code,
                      CODES.get(code, code), shares, price, shares * price,
-                     txt(t, "transactionDate/value"), filed, url))
+                     txt(t, "transactionDate/value"), filed, url, float(after) if after else None))
     return rows
 
 def ingest_insiders(days):
@@ -87,7 +90,7 @@ def ingest_insiders(days):
             try:
                 raw = get(url).decode("utf-8", "ignore")
                 m = re.search(r"<XML>\s*(.*?)\s*</XML>", raw, re.S)
-                if m: c.executemany("INSERT OR IGNORE INTO insider_trades VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                if m: c.executemany("INSERT OR IGNORE INTO insider_trades(accession,line,ticker,issuer,owner,role,code,direction,shares,price,value,trade_date,filed_date,url,owned_after) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                     parse_form4(m.group(1), acc, d.isoformat(), url))
             except Exception as e: print("err", url, e)
         c.commit(); print("done", d)
@@ -280,7 +283,7 @@ def oversight(committees, sic):
 
 # ---------- Export for GitHub Pages ----------
 QUERIES = {
-    "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url "
+    "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url,owned_after "
                  "FROM insider_trades WHERE direction IN ('buy','sell') ORDER BY filed_date DESC, value DESC LIMIT 3000"),
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
                  "WHERE direction='buy' AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
