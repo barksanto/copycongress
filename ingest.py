@@ -32,6 +32,7 @@ def db():
     CREATE TABLE IF NOT EXISTS fec_candidates(name TEXT PRIMARY KEY, committee_id TEXT);
     CREATE TABLE IF NOT EXISTS fec_pac(name TEXT, ticker TEXT, total REAL, n INT, url TEXT, checked TEXT, PRIMARY KEY(name, ticker));
     CREATE TABLE IF NOT EXISTS px(ticker TEXT, date TEXT, close REAL, PRIMARY KEY(ticker, date));
+    CREATE TABLE IF NOT EXISTS member_info(name TEXT PRIMARY KEY, party TEXT, state TEXT, district TEXT, chamber TEXT);
     CREATE TABLE IF NOT EXISTS ticker_sic(ticker TEXT PRIMARY KEY, sic INT, sic_desc TEXT);
     CREATE TABLE IF NOT EXISTS house_filings(
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
@@ -228,11 +229,16 @@ def ingest_committees():
     """Map each member (by several name spellings) to their current committees. Free, no key."""
     comms = {c["thomas_id"]: c["name"] for c in json.loads(get(LEG + "committees-current.json"))}
     members = json.loads(get(LEG + "committee-membership-current.json"))
-    names = {}
+    names, c = {}, db()
+    c.execute("DELETE FROM member_committees")
     for l in json.loads(get(LEG + "legislators-current.json")):
-        n = l["name"]
+        n, t = l["name"], l["terms"][-1]
         names[l["id"]["bioguide"]] = {n.get("official_full", ""), f'{n["first"]} {n["last"]}', f'{n.get("nickname", n["first"])} {n["last"]}'}
-    c = db(); c.execute("DELETE FROM member_committees")
+        for nm in names[l["id"]["bioguide"]]:
+            if nm.strip():
+                c.execute("INSERT OR REPLACE INTO member_info VALUES(?,?,?,?,?)", (" ".join(norm(nm)), t.get("party"), t.get("state"),
+                          f'{t["state"]}{int(t["district"]):02d}' if t.get("type") == "rep" and str(t.get("district", "")).lstrip("-").isdigit() else t.get("state"),
+                          "House" if t.get("type") == "rep" else "Senate"))
     for cid, people in members.items():
         if cid not in comms: continue  # top-level committees only
         for m in people:
@@ -387,7 +393,17 @@ def export(out="docs/data", keep_days=90):
     os.makedirs(out, exist_ok=True)
     for name, sql in QUERIES.items():
         rows = [dict(r) for r in c.execute(sql)]
+        info = {n: (pa, st, di, ch) for n, pa, st, di, ch in c.execute("SELECT * FROM member_info")}
+        if name == "house-filings":
+            for r in rows:
+                i = info.get(" ".join(norm(r["name"])))
+                r["state"] = (r.get("district") or "")[:2] or None
+                r["party"] = i[0] if i else None
         if name == "congress":
+            for r in rows:
+                if r.get("chamber") == "Executive": continue
+                i = info.get(" ".join(norm(r["politician"])))
+                if i: r["party"], r["state"], r["district"] = r.get("party") or i[0], i[1], i[2]
             mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT * FROM ticker_sic")}
             for n, cm in c.execute("SELECT * FROM member_committees"): mc.setdefault(n, []).append(cm)
             pac = {(n, t): (tot, k, u) for n, t, tot, k, u in c.execute("SELECT name,ticker,total,n,url FROM fec_pac WHERE n>0")}
