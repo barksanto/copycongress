@@ -275,7 +275,7 @@ const G={
   <div><b>⚠️ Late filing:</b> disclosed more than 45 days after the trade, past the STOCK Act deadline.</div>
   <div><b>⚡ Double signal:</b> both corporate insiders and politicians bought it.</div>
   <div><b>🏛️ Cabinet:</b> a senior executive-branch official, not a member of Congress.</div>
-  <div><b>🌙 After close:</b> filed after 4pm ET. With 23/5 trading, you can still act in the overnight session (9pm–4am ET).</div>
+  <div><b>🌙 After hours:</b> filed after 4pm ET. With 23/5 trading, you can still act in the overnight session (9pm–4am ET).</div>
   <div><b>Gold edge:</b> an insider trade worth $1M or more.</div>
   <div><b>Party tags:</b> blue = Democrat, red = Republican.</div>
   <div><b>Ranges like $15K–$50K:</b> Congress and Cabinet only report amounts in ranges, not exact dollars.</div></div>`]};
@@ -306,7 +306,7 @@ function tools(){$("#desc").textContent=TABDESC[S.view]||"";fbar();
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
  if(v==="congress")f.push(["sep"],[1,"🏛️ Cabinet","ex"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
- if(v==="insiders")f.push([1,"🌙 After close","ah"]);
+ if(v==="insiders")f.push([1,"🌙 After hours","ah"]);
  if(v==="insiders")f.push(["sep"],[1e5,"$100K+","min"],[1e6,"$1M+","min"],[1e7,"$10M+","min"]);
  $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${S[k]===val?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
   +(S.ticker?`<span class="active-f">Ticker <b id="clr">${esc(S.ticker)} ✕</b></span>`:"");
@@ -330,7 +330,7 @@ function render(){
    <div class="meta"><span class="pill n">⚡ Both buying</span><span>${x.it.length+x.ct.length} purchases</span></div>
    <div class="amt"><span class="pill n">⚡ Both</span><b class="up">${money(x.iv)}</b><span>insiders · +${money(x.cmin)}–${money(x.cmax)} Congress</span></div></div>`}
   if(S.view==="insiders"){const up=x.direction==="buy",c=up?"up":"down",p=`<span class="pill ${c}">${up?"▲ Buy":"▼ Sell"}</span>`;
-   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:#f5c26b;background:rgba(245,194,107,.12)">🌙 After close</span>':""}<span>${nice(x.issuer)}</span></div>
+   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:#f5c26b;background:rgba(245,194,107,.12)">🌙 After hours</span>':""}<span>${nice(x.issuer)}</span></div>
    <div class="person">${nice(x.owner)}<br><small>${nice(x.role)||"Insider"}</small></div>
    <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`Sold ${md(x.trade_date)} · ${ownTxt(x)||"filed "+ago(x.filed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.value)}</b><span>${(+x.shares).toLocaleString()} sh @ $${(+x.price).toFixed(2)}</span><br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">SEC filing</a></div></div>`}
@@ -354,7 +354,7 @@ function sheet(x){let h="";const v=S.view;
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.issuer)}</p></div></div>
   <div class="shv"><b class="${up?"up":"down"}" style="color:var(--${up?"up":"down"})">${money(x.value)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Insider buy":"▼ Insider sell"}</span></div>
   ${kv([[up?"Purchased":"Sold",md(x.trade_date)],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)],...(up?[["Status",x.owned_after!=null?(x.owned_after>0?`Holding ${(+x.owned_after).toLocaleString()} sh`:"Fully exited"):x._sold?`Sold ${md(x._sold)} (${x._held}d)`:`Still holding · ${x._held} days`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),["Insider",nice(x.owner)],["Role",nice(x.role)||"Insider"],["Shares",(+x.shares).toLocaleString()],["Shares owned after",x.owned_after==null?"":x.owned_after>0?(+x.owned_after).toLocaleString():"0 (fully exited)"],["Price","$"+(+x.price).toFixed(2)]])}
-  ${ah(x)?`<div class="flag">🌙 <span>Filed after the market close. With 23/5 trading, this stock can still trade in the overnight session (9pm–4am ET) before tomorrow's open.</span></div>`:""}
+  ${ah(x)?`<div class="flag">🌙 <span>Filed after hours. With 23/5 trading, you can act in the overnight session (9pm–4am ET) before the next open.</span></div>`:""}
   <div class="acts">${act("Official SEC filing","sec.gov ↗",x.url,1)}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.issuer}" stock`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("More from this insider","search →","",0,`data-go="q" data-v="${esc(x.owner)}"`)}</div>`}
  else if(v==="congress"){const up=isBuy(x.type),lag=days(x.trade_date,x.disclosed_date);
