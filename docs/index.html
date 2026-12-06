@@ -109,7 +109,18 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .acts{display:flex;flex-direction:column;gap:8px}
 .act{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;border-radius:13px;background:var(--panel2);border:1px solid var(--line);color:var(--text);text-decoration:none;font:600 14px Inter;cursor:pointer;width:100%;text-align:left}
 .act.pri{background:linear-gradient(135deg,#7c8cff,#5b6cf0);border-color:transparent}.act span{color:var(--mute);font-weight:500}.act.pri span{color:#e5e8ff}
-.hold{color:var(--up);font-weight:600}.rep{display:inline-block;font:600 11px Inter;color:#c4cbff;background:var(--accbg);padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:1px}.reg{font-size:12px}.pname{cursor:pointer;font-weight:600;text-decoration:underline dotted var(--dim);text-underline-offset:3px}.names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
+.hold{color:var(--up);font-weight:600}.rep{display:inline-block;font:600 11px Inter;color:#c4cbff;background:var(--accbg);padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:1px}.reg{font-size:12px}.pname{cursor:pointer;font-weight:600;text-decoration:underline dotted var(--dim);text-underline-offset:3px}.help{width:34px;height:34px;flex-shrink:0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);font:700 15px Inter;cursor:pointer}
+.i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--dim);font:700 10px Inter;cursor:pointer;margin-left:6px;vertical-align:2px}
+.legend2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 22px}
+.lg{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;cursor:pointer;transition:.15s;text-align:left;color:var(--text)}
+.lg:hover{border-color:#2b3644}.lg b{display:block;font:600 13px Inter}.lg span{display:block;font-size:11.5px;color:var(--mute);margin-top:3px;line-height:1.35}
+.desc{font-size:13px;color:var(--mute);margin:10px 2px 0;line-height:1.45}
+.steps{display:flex;flex-direction:column;gap:10px;margin:16px 0}.st{display:flex;gap:12px;align-items:flex-start}
+.st i{font-style:normal;flex-shrink:0;width:26px;height:26px;border-radius:8px;background:var(--accbg);color:#c4cbff;display:grid;place-items:center;font:700 12px Inter}
+.st p{font-size:14px;line-height:1.45;color:var(--mute)}.st b{color:var(--text)}
+.gl{display:flex;flex-direction:column;gap:12px;margin:14px 0}.gl div{font-size:13.5px;color:var(--mute);line-height:1.45}.gl b{color:var(--text)}
+@media(max-width:700px){.legend2{grid-template-columns:repeat(2,1fr)}}
+.names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
 @media(max-width:700px){
@@ -129,14 +140,21 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  <div class="logo"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#07090d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div><span class="w">Copy<b>Congress</b></span></div>
  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="Search ticker, company, or person" autocomplete="off"></label>
  <div class="live"><span class="dot"></span><span id="upd">Loading…</span></div>
+ <button class="help" data-g="welcome" aria-label="How CopyCongress works">?</button>
 </div></header>
 
 <main class="wrap">
  <section class="hero">
   <h1>Trade alongside the<br><em>people who know first.</em></h1>
-  <p>Every insider buy and sell filed with the SEC, plus congressional stock disclosures, refreshed daily and made readable.</p>
+  <p>Every insider buy and sell filed with the SEC, plus stock trades by Congress and the Cabinet, refreshed daily and flagged for conflicts. Tap anything to dig in.</p>
  </section>
 
+ <section class="legend2">
+  <button class="lg" data-g="regulates"><b>⚖️ Regulates</b><span>Trading an industry they oversee</span></button>
+  <button class="lg" data-g="pac"><b>💰 PAC money</b><span>Company funded their campaign</span></button>
+  <button class="lg" data-g="double"><b>⚡ Double signal</b><span>Insiders and Congress both buying</span></button>
+  <button class="lg" data-g="all"><b>📖 All badges</b><span>What every label means</span></button>
+ </section>
  <section class="kpis" id="kpis">
   <div class="kpi up"><div class="l">Insider buying</div><div class="kv num" id="k1">—</div><div class="s" id="k1s">&nbsp;</div></div>
   <div class="kpi down"><div class="l">Insider selling</div><div class="kv num" id="k2">—</div><div class="s" id="k2s">&nbsp;</div></div>
@@ -145,9 +163,9 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  </section>
 
  <section class="grid2">
-  <div class="card"><h2>Daily insider flow <small>by filing date</small></h2><div class="chart" id="chart"></div>
+  <div class="card"><h2><span>Daily insider flow<span class="i" data-g="flow">i</span></span> <small>by filing date</small></h2><div class="chart" id="chart"></div>
    <div class="legend"><span><i style="background:var(--up)"></i>Buys</span><span><i style="background:var(--down)"></i>Sells</span></div></div>
-  <div class="card"><h2>Conviction buys <small>most insiders buying</small></h2><div class="rank" id="rank"></div></div>
+  <div class="card"><h2><span>Conviction buys<span class="i" data-g="conviction">i</span></span> <small>most insiders buying</small></h2><div class="rank" id="rank"></div></div>
  </section>
 
  <nav class="tabs" id="tabs">
@@ -156,6 +174,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
   <button class="tab" data-v="congress">Congress &amp; Cabinet<span class="c" id="c-congress"></span></button>
   <button class="tab" data-v="house">House filings<span class="c" id="c-house"></span></button>
  </nav>
+ <p class="desc" id="desc"></p>
  <div class="tools" id="tools"></div>
  <div class="feed" id="feed"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>
  <button class="more" id="more" hidden>Show more</button>
@@ -196,7 +215,7 @@ const ah=x=>{const t=x.filed_at;if(!t||t.length<16)return false;const h=+t.slice
 const heldTxt=x=>x._held==null?"":x._sold?`sold after ${x._held}d`:`<b class="hold">● still holding</b> · ${x._held}d`;
 const ownTxt=x=>x.owned_after==null?"":x.owned_after>0?`owns ${(+x.owned_after).toLocaleString()} sh after`:"exited position";
 const ord=n=>n+(["th","st","nd","rd"][(n%100>10&&n%100<14)?0:n%10]||"th");
-const rpt=x=>x._prior?`<span class="rep">🔁 ${ord(x._prior+1)} buy</span>`:"";
+const rpt=x=>x._prior?`<span class="rep" data-g="all">🔁 ${ord(x._prior+1)} buy</span>`:"";
 function dbl(){const m={};
  D.insiders.forEach(x=>{if(x.direction!=="buy"||!okT(x.ticker))return;const o=m[x.ticker]??={ticker:x.ticker,issuer:x.issuer,ins:new Set,iv:0,mem:new Set,cmin:0,cmax:0,it:[],ct:[]};o.ins.add(x.owner);o.iv+=x.value;o.it.push(x)});
  D.congress.forEach(x=>{if(!isBuy(x.type)||!m[x.ticker])return;const o=m[x.ticker];o.mem.add(x.politician);o.cmin+=x.amount_min||0;o.cmax+=x.amount_max||0;o.ct.push(x)});
@@ -223,7 +242,38 @@ function rank(){
  $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.insiders/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
   :'<div style="color:var(--dim);font-size:13px">No insider buys yet.</div>';
 }
-function tools(){
+const TABDESC={insiders:"Executives, directors and big shareholders buying or selling their own company's stock, from SEC Form 4 filings. Insiders sell for many reasons, but they usually buy for one: they expect the price to rise.",
+ double:"Stocks bought recently by both corporate insiders and members of Congress or the Cabinet. Two independent groups with an information edge, betting the same way.",
+ congress:"Stock trades disclosed by members of Congress (STOCK Act) and senior executive-branch officials (OGE 278-T). Amounts are reported as ranges. Tap a name for their scorecard.",
+ house:"New trade reports filed by House members, linked to the original PDF. Individual trades from these appear in the Congress & Cabinet tab."};
+const G={
+ welcome:["How CopyCongress works",`<div class="steps">
+  <div class="st"><i>1</i><p><b>We collect official filings daily.</b> Corporate insiders (SEC), Congress (House &amp; Senate) and Cabinet officials (OGE) must publicly report their stock trades.</p></div>
+  <div class="st"><i>2</i><p><b>We flag what matters.</b> Badges point out conflicts of interest, campaign money, late filings and stocks multiple insiders are piling into.</p></div>
+  <div class="st"><i>3</i><p><b>Tap anything.</b> Cards open the full trade and the official filing. Names open a scorecard showing how their picks did vs. the S&amp;P 500. Tickers filter the feed.</p></div>
+  <div class="st"><i>4</i><p><b>Use the tabs and filters.</b> Switch between Insider trades, ⚡ Double signal and Congress &amp; Cabinet. Filter by buys, size or badge.</p></div></div>
+  <p class="desc">Filings can lag the actual trade by days or weeks, and this isn't investment advice. Tap <b>?</b> at the top anytime to see this again.</p>`],
+ regulates:["⚖️ Trades what they regulate",`<p class="desc">The person sits on a congressional committee, or works at a federal agency, that oversees the company's industry. Example: an Armed Services member trading a defense contractor.</p><p class="desc">We match committee and agency assignments to the company's official SEC industry code. A flag isn't proof of wrongdoing, but it's the kind of trade watchdogs look at first.</p>`],
+ pac:["💰 PAC money",`<p class="desc">A political action committee tied to the company gave money to this politician's campaign (since 2023), according to the FEC. So they're trading a stock whose company also funds them.</p><p class="desc">Tap through to see the actual contribution records on FEC.gov.</p>`],
+ double:["⚡ Double signal",`<p class="desc">A stock that both company insiders <b>and</b> members of Congress or the Cabinet bought in recent filings. Each group has its own information edge; when both are buying, it's worth a closer look.</p>`],
+ flow:["Daily insider flow",`<p class="desc">Total dollars of insider buying (green, up) and selling (red, down) for each filing day. Selling is normal: insiders sell for taxes, diversification or big purchases. Spikes in <b>buying</b> are the rarer, more meaningful signal.</p>`],
+ conviction:["Conviction buys",`<p class="desc">Stocks ranked by how many <b>different</b> insiders bought them recently. One executive buying could be anything; several buying at once is called a "cluster buy" and has historically been one of the stronger insider signals. Tap a row to see the trades.</p>`],
+ all:["What every badge means",`<div class="gl">
+  <div><b>▲ Buy / ▼ Sell:</b> the direction of the trade.</div>
+  <div><b>● still holding:</b> no sale of this stock has been disclosed since the purchase. For insiders it comes straight from the filing's "shares owned after" number.</div>
+  <div><b>🔁 2nd / 3rd buy:</b> they've bought this same stock before. Repeated buying signals conviction.</div>
+  <div><b>⚖️ Regulates:</b> they sit on a committee or agency that oversees the company's industry.</div>
+  <div><b>💰 PAC money:</b> the company's PAC donated to their campaign.</div>
+  <div><b>⚠️ Late filing:</b> disclosed more than 45 days after the trade, past the STOCK Act deadline.</div>
+  <div><b>⚡ Double signal:</b> both corporate insiders and politicians bought it.</div>
+  <div><b>🏛️ Cabinet:</b> a senior executive-branch official, not a member of Congress.</div>
+  <div><b>🌙 After close:</b> filed after 4pm ET. With 23/5 trading, you can still act in the overnight session (9pm–4am ET).</div>
+  <div><b>Gold edge:</b> an insider trade worth $1M or more.</div>
+  <div><b>Party tags:</b> blue = Democrat, red = Republican.</div>
+  <div><b>Ranges like $15K–$50K:</b> Congress and Cabinet only report amounts in ranges, not exact dollars.</div></div>`]};
+function guide(k){const [t,h]=G[k];$("#shc").innerHTML=`<div class="shh"><div><h3>${t}</h3></div></div>${h}<div class="acts" style="margin-top:14px"><button class="act pri" id="gotit">Got it<span></span></button></div>`;
+ $("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
+function tools(){$("#desc").textContent=TABDESC[S.view]||"";
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
  if(v==="congress")f.push(["sep"],[1,"🏛️ Cabinet","ex"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
@@ -258,7 +308,7 @@ function render(){
   if(S.view==="congress"){const up=/purch|buy/i.test(x.type||""),c=up?"up":/sale|sell/i.test(x.type||"")?"down":"n",p=`<span class="pill ${c}">${up?"▲ Buy":c==="down"?"▼ Sell":esc(x.type||"Trade")}</span>`,
    pt=(x.party||"")[0],pc=pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"#9aa";
    return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}<span>${nice(x.asset)}</span></div>
-   <div class="person"><b class="pname" data-p="${esc(x.politician)}">${esc(x.politician)}</b>${x.oversees?.length?' <span class="reg" title="Sits on a committee overseeing this industry">⚖️</span>':""}${x.pac_total?' <span class="reg" title="Company PAC donated to this member">💰</span>':""}<br>${isEx(x)?`<small style="color:var(--gold)">🏛️ ${esc((x.title||"Executive branch").split(",")[0])}</small>`:`<small style="color:${pc};background:${pc}22">${pt?esc(pt)+" · ":""}${esc(x.chamber||"Congress")}${x.owner&&x.owner!=="self"?" · "+esc(x.owner):""}</small>`}</div>
+   <div class="person"><b class="pname" data-p="${esc(x.politician)}">${esc(x.politician)}</b>${x.oversees?.length?' <span class="reg" data-g="regulates" title="Sits on a committee overseeing this industry">⚖️</span>':""}${x.pac_total?' <span class="reg" data-g="pac" title="Company PAC donated to this member">💰</span>':""}<br>${isEx(x)?`<small style="color:var(--gold)">🏛️ ${esc((x.title||"Executive branch").split(",")[0])}</small>`:`<small style="color:${pc};background:${pc}22">${pt?esc(pt)+" · ":""}${esc(x.chamber||"Congress")}${x.owner&&x.owner!=="self"?" · "+esc(x.owner):""}</small>`}</div>
    <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`${c==="down"?"Sold":"Traded"} ${md(x.trade_date)} · disclosed ${ago(x.disclosed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.amount_min)}–${money(x.amount_max)}</b><span>reported range</span>${x.url?`<br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">Filing</a>`:""}</div></div>`}
   const ini=(x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2);
@@ -318,7 +368,8 @@ function member(name){const T=D.congress.filter(x=>x.politician===name),f=T[0]||
 const close=()=>{$("#sbg").classList.remove("on");$("#sheet").classList.remove("on")};
 const goTab=v=>{document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));Object.assign(S,{view:v,dir:"",min:0,ticker:"",n:40})};
 document.addEventListener("click",e=>{
- if(e.target.id==="sbg"){close();return}
+ if(e.target.id==="sbg"||e.target.closest("#gotit")){close();return}
+ const gd=e.target.closest("[data-g]");if(gd){e.preventDefault();guide(gd.dataset.g);return}
  const g=e.target.closest("[data-go]");if(g){const k=g.dataset.go,v=g.dataset.v;close();
   if(k[0]==="v")goTab(g.dataset.tab);
   if(k.endsWith("t")){S.ticker=v;S.q="";$("#q").value=""}else{S.q=v;$("#q").value=v;S.ticker=""}
@@ -331,12 +382,12 @@ document.addEventListener("click",e=>{
  if(e.target.closest(".sheet"))return;
  const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
 });
-document.addEventListener("click",e=>{if(e.defaultPrevented)return;const r=e.target.closest(".row");if(r&&!e.target.closest("[data-t],a")&&cur[r.dataset.i])sheet(cur[r.dataset.i])});
+document.addEventListener("click",e=>{if(e.defaultPrevented)return;const r=e.target.closest(".row");if(r&&!e.target.closest("[data-t],[data-g],[data-p],a")&&cur[r.dataset.i])sheet(cur[r.dataset.i])});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
 let y0=null;$("#sheet").addEventListener("touchstart",e=>{y0=$("#sheet").scrollTop<=0?e.touches[0].clientY:null},{passive:true});
 $("#sheet").addEventListener("touchend",e=>{if(y0!=null&&e.changedTouches[0].clientY-y0>80)close();y0=null});
 $("#more").onclick=()=>{S.n+=40;render()};
 let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value.trim();S.n=40;render()},150)};
-boot();
+boot().then(()=>{try{if(!localStorage.getItem("cc_seen")){guide("welcome");localStorage.setItem("cc_seen","1")}}catch(e){}});
 </script>
 </body></html>
