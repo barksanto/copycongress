@@ -74,7 +74,9 @@ def parse_form4(xml, accession, filed, url):
     return rows
 
 def add_form4(c, url, acc, filed, filed_at=None):
-    if c.execute("SELECT 1 FROM insider_trades WHERE accession=?", (acc,)).fetchone(): return
+    if c.execute("SELECT 1 FROM insider_trades WHERE accession=?", (acc,)).fetchone():
+        if filed_at: c.execute("UPDATE insider_trades SET filed_at=? WHERE accession=? AND filed_at IS NULL", (filed_at, acc))
+        return
     time.sleep(0.12)  # stay under SEC's 10 req/s
     try:
         raw = get(url).decode("utf-8", "ignore")
@@ -341,7 +343,7 @@ OVERSIGHT = [
     ("homeland security", [(3812, 3812), (7370, 7379), (3720, 3729)]),
     ("financial services", [(6000, 6799)]), ("banking", [(6000, 6799)]),
     ("energy", [(1000, 1499), (2900, 2999), (4900, 4991)]),
-    ("natural resources", [(1000, 1499), (2400, 2499)]), ("environment", [(1300, 1399), (2800, 2899), (4900, 4991)]),
+    ("natural resources", [(1000, 1499), (2400, 2499)]), ("environment", [(1300, 1399), (2800, 2829), (2840, 2899), (4900, 4991)]),
     ("energy and commerce", [(2830, 2836), (3840, 3851), (8000, 8099), (6324, 6324), (4800, 4899), (7370, 7379)]),
     ("health, education, labor", [(2830, 2836), (3840, 3851), (8000, 8099), (6324, 6324), (8200, 8299)]),
     ("agriculture", [(100, 999), (2000, 2099), (2870, 2879), (5140, 5159)]),
@@ -353,7 +355,7 @@ OVERSIGHT = [
     ("defense", [(3480, 3489), (3720, 3729), (3760, 3769), (3795, 3795), (3812, 3812), (3730, 3732), (8711, 8711)]),
     ("treasury", [(6000, 6799)]), ("securities and exchange", [(6000, 6799)]), ("federal reserve", [(6000, 6799)]),
     ("health and human", [(2830, 2836), (3840, 3851), (8000, 8099), (6324, 6324)]), ("food and drug", [(2830, 2836), (3840, 3851), (2000, 2099)]),
-    ("interior", [(1000, 1499), (2400, 2499)]), ("environmental protection", [(1300, 1399), (2800, 2899), (2900, 2999), (4900, 4991)]),
+    ("interior", [(1000, 1499), (2400, 2499)]), ("environmental protection", [(1300, 1399), (2800, 2829), (2840, 2899), (2900, 2999), (4900, 4991)]),
     ("aeronautics", [(3720, 3729), (3760, 3769), (3812, 3812)]), ("communications commission", [(4800, 4899)]),
     ("department of commerce", [(3670, 3679), (7370, 7379), (4800, 4899), (3570, 3579)]),
 ]
