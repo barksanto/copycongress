@@ -263,7 +263,9 @@ function speedData(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S
  const bk=[[0,7,"≤ 7 days"],[8,14,"8–14 days"],[15,30,"15–30 days"],[31,45,"31–45 days"],[46,1e9,"45+ (late)"]].map(([lo,hi,l])=>{const r=B.filter(x=>lagOf(x)>=lo&&lagOf(x)<=hi);
   return{l,n:r.length,ex:r.length?r.reduce((a,x)=>a+exD(x),0)/r.length:null,beat:r.length?r.filter(x=>exD(x)>0).length/r.length:null,mx:med(r.map(exD))}});
  const P={};B.forEach(x=>{(P[pkey(x.politician)]??={name:x.politician,f:x,b:[]}).b.push(x)});
- const ppl=Object.values(P).filter(o=>o.b.length>=3).map(o=>({...o,lag:med(o.b.map(lagOf)),ex:o.b.reduce((a,x)=>a+exD(x),0)/o.b.length,beat:o.b.filter(x=>exD(x)>0).length}));
+ const ppl=Object.values(P).filter(o=>o.b.length>=3).map(o=>({...o,lag:med(o.b.map(lagOf)),ex:o.b.reduce((a,x)=>a+exD(x),0)/o.b.length,beat:o.b.filter(x=>exD(x)>0).length,
+  fast:o.b.filter(x=>lagOf(x)<=14).length/o.b.length})).map(o=>{const n=o.b.length,ph=o.beat/n,z=1.28,wl=(ph+z*z/(2*n)-z*Math.sqrt(ph*(1-ph)/n+z*z/(4*n*n)))/(1+z*z/n);
+  return{...o,wl,rel:Math.round(100*(0.6*wl+0.4*o.fast))}});
  return{B,bk,ppl}}
 const PERS={30:"30 days",90:"90 days",ytd:"This year",0:"All"};
 function most(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
@@ -333,7 +335,7 @@ const G={
  double:["⚡ Double signal",`<p class="desc">A stock that both company insiders <b>and</b> members of Congress or the Cabinet bought in recent filings. Each group has its own information edge; when both are buying, it's worth a closer look.</p>`],
  flow:["Daily insider flow",`<p class="desc">Total dollars of insider buying (green, up) and selling (red, down) for each filing day. Selling is normal: insiders sell for taxes, diversification or big purchases. Spikes in <b>buying</b> are the rarer, more meaningful signal.</p>`],
  conviction:["Conviction buys",`<p class="desc">Stocks ranked by how many <b>different</b> insiders bought them recently. One executive buying could be anything; several buying at once is called a "cluster buy" and has historically been one of the stronger insider signals. Tap a row to see the trades.</p>`],
- speed:["Report speed vs. results",`<p class="desc">Lawmakers have up to 45 days to disclose a trade. The faster they report, the sooner you can copy it.</p><p class="desc">This compares buys by how quickly they were disclosed, measuring each one from its <b>disclosure date</b> (the earliest a copier could act) to today, minus what the S&amp;P 500 did over the same stretch. <b>Beat S&amp;P</b> is the share of buys that outperformed.</p><p class="desc">"Most copyable" ranks people who typically report within about two weeks by how their buys did after disclosure. Past results don't predict future ones.</p>`],
+ speed:["Report speed vs. results",`<p class="desc">Lawmakers have up to 45 days to disclose a trade. The faster they report, the sooner you can copy it.</p><p class="desc">This compares buys by how quickly they were disclosed, measuring each one from its <b>disclosure date</b> (the earliest a copier could act) to today, minus what the S&amp;P 500 did over the same stretch. <b>Beat S&amp;P</b> is the share of buys that outperformed.</p><p class="desc"><b>🧭 Reliability (0–100)</b> blends two kinds of consistency: how often their buys beat the S&amp;P after disclosure (adjusted so a lucky 2-for-2 doesn't outrank a solid 8-for-10), and how often they report within 14 days.</p><p class="desc">"Most copyable" ranks people who typically report within about two weeks by how their buys did after disclosure. Past results don't predict future ones.</p>`],
  all:["What every badge means",`<div class="gl">
   <div><b>▲ Buy / ▼ Sell:</b> the direction of the trade.</div>
   <div><b>● still holding:</b> no sale of this stock has been disclosed since the purchase. For insiders it comes straight from the filing's "shares owned after" number.</div>
@@ -377,7 +379,7 @@ function tools(){$("#desc").textContent=TABDESC[S.view]||"";fbar();
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
  if(v==="congress")f.push(["sep"],[1,"🏛️ Cabinet","ex"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
  if(v==="most"||v==="speed")f.push(...Object.entries(PERS).map(([k,l])=>[k,l,"per"]));
- if(v==="speed")f.push(["sep"],["copy","🎯 Most copyable","ssort"],["fast","⚡ Fastest","ssort"],["slow","🐢 Slowest","ssort"]);
+ if(v==="speed")f.push(["sep"],["rel","🧭 Most reliable","ssort"],["copy","🎯 Most copyable","ssort"],["fast","⚡ Fastest","ssort"],["slow","🐢 Slowest","ssort"]);
  if(v==="insiders")f.push([1,"🌙 After hours","ah"]);
  if(v==="insiders")f.push(["sep"],[1e5,"$100K+","min"],[1e6,"$1M+","min"],[1e7,"$10M+","min"]);
  $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${String(S[k])===String(val)?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
@@ -388,8 +390,8 @@ function rows(){
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
  if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
  if(S.view==="congress")return fx(D.congress).filter(x=>(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
- if(S.view==="speed"){const {ppl}=speedData(),so=S.ssort||"copy";let r=ppl.filter(o=>hit(o.name));
-  if(so==="copy")r=r.filter(o=>o.lag<=14).sort((a,b)=>b.ex-a.ex);else if(so==="fast")r.sort((a,b)=>a.lag-b.lag||b.ex-a.ex);else r.sort((a,b)=>b.lag-a.lag);return r}
+ if(S.view==="speed"){const {ppl}=speedData(),so=S.ssort||"rel";let r=ppl.filter(o=>hit(o.name));
+  if(so==="rel")r.sort((a,b)=>b.rel-a.rel||b.ex-a.ex);else if(so==="copy")r=r.filter(o=>o.lag<=14).sort((a,b)=>b.ex-a.ex);else if(so==="fast")r.sort((a,b)=>a.lag-b.lag||b.ex-a.ex);else r.sort((a,b)=>b.lag-a.lag);return r}
  if(S.view==="most")return most().filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.asset,...x.buys.map(b=>b.politician)));
  if(S.view==="double")return D.double.filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.issuer,...x.mem,...x.ins));
  return fx(D.house).filter(x=>hit(x.name,x.district));
@@ -403,14 +405,14 @@ function render(){
   <table class="btab"><tr><th>Reported within</th><th>Buys</th><th>vs S&amp;P after disclosure</th><th>Beat S&amp;P</th></tr>
   ${bk.map(b=>`<tr class="${b===best?"best":""}"><td>${b.l}${b===best?" 🏆":""}</td><td>${b.n}</td><td style="color:var(--${(b.ex??0)>=0?"up":"down"})">${b.ex==null?"—":pct(b.ex)}<span class="bar2" style="width:${Math.abs(b.ex||0)/mxa*40}px;background:var(--${(b.ex??0)>=0?"up":"down"})"></span></td><td>${b.beat==null?"—":Math.round(b.beat*100)+"%"}</td></tr>`).join("")}</table>
   <p class="desc" style="font-size:11.5px">Average excess return vs. the S&amp;P 500 from each buy's disclosure date to today. Small groups swing more; check the buy counts.</p></div>
-  <div class="sec" style="margin:4px 2px 8px">${{copy:"🎯 Most copyable: report within ~2 weeks, ranked by results",fast:"⚡ Fastest reporters",slow:"🐢 Slowest reporters"}[S.ssort||"copy"]} <small>3+ priced buys</small></div>`}
+  <div class="sec" style="margin:4px 2px 8px">${{rel:"🧭 Most reliable: consistently fast to report and consistently beating the S&P",copy:"🎯 Most copyable: report within ~2 weeks, ranked by results",fast:"⚡ Fastest reporters",slow:"🐢 Slowest reporters"}[S.ssort||"rel"]} <small>3+ priced buys</small></div>`}
  cur=list;$("#feed").innerHTML=pre+list.map((x,i)=>{
   if(S.view==="speed"){const f=x.f,pt=(f.party||"")[0],pc=isEx(f)?"var(--gold)":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"var(--dim)",nw=x.name.replace(/,.*$/,"").split(" ").filter(w=>/^[A-Z][a-z]/.test(w)),ini=(nw[0]?.[0]||"")+(nw.length>1?nw[nw.length-1][0]:"");
    return `<div class="row" data-i="${i}" data-p="${esc(x.name)}" style="animation-delay:${Math.min(i,15)*25}ms"><div class="av" style="background:${pc}22;color:${pc}">${esc(ini)}</div>
    <div class="who"><b>${esc(x.name)}</b><span>${isEx(f)?"🏛️ "+esc((f.title||"").split(",")[0]):esc((f.party||"")+(f.state?" · "+f.state:""))}</span></div>
-   <div class="person">${x.b.length} priced buys<br><small>beat S&amp;P ${x.beat} of ${x.b.length}</small></div>
+   <div class="person">Beat S&amp;P ${x.beat} of ${x.b.length}<br><small>${Math.round(x.fast*100)}% reported ≤14d</small></div>
    <div class="meta">${speedTag(x.lag)}</div>
-   <div class="amt"><b style="color:var(--${x.ex>=0?"up":"down"})">${pct(x.ex)}</b><span>vs S&amp;P after disclosure</span></div></div>`}const d=`data-i="${i}" style="animation-delay:${Math.min(i,15)*25}ms"`;
+   <div class="amt">${(S.ssort||"rel")==="rel"?`<span class="pill n" style="display:inline-flex">🧭 ${x.rel}</span>`:""}<b style="color:var(--${x.ex>=0?"up":"down"})">${pct(x.ex)}</b><span>vs S&amp;P after disclosure</span></div></div>`}const d=`data-i="${i}" style="animation-delay:${Math.min(i,15)*25}ms"`;
   if(S.view==="most"){const tot=x.D+x.R+x.E||1;
    return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker)}</b>${x.ins?'<span class="rep" data-g="double">⚡ insiders too</span>':""}<span>${nice((x.asset||"").replace(/ \(options\)$/,""))}</span></div>
    <div class="person">${x.n} politician${x.n>1?"s":""}<br><span class="split"><i style="width:${x.D/tot*100}%;background:#5b8cff"></i><i style="width:${x.R/tot*100}%;background:#ff5c6c"></i><i style="width:${x.E/tot*100}%;background:var(--gold)"></i></span></div>
@@ -530,6 +532,12 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
  ${kv([["Disclosed trades",T.length],["Priced buys",B.length],["Buys beating S&P",B.length?`${wins} of ${B.length}`:"—"],["Est. volume",money(vol)],["⚖️ Oversight trades",flags],["💰 PAC-linked trades",pac],["⚠️ Late disclosures",late]])}
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
+ ${(()=>{const L=T.filter(x=>isBuy(x.type)&&okT(x.ticker)&&lagOf(x)!=null).sort((a,b)=>a.trade_date<b.trade_date?1:-1).slice(0,30);if(!L.length)return"";
+   return `<div class="sec">Trade log <small>delay → result since disclosure</small></div><div class="hl">${L.map(x=>{const e=exD(x),l=lagOf(x);
+    return `<div class="hr" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}"><b>${esc(x.ticker)} <small style="font-weight:400">· bought ${md(x.trade_date)}</small></b>
+    <b class="r" style="color:var(--${(x.ret_d??0)>=0?"up":"down"})">${x.ret_d!=null?pct(x.ret_d):"—"}</b>
+    <small>${l<=7?"⚡":l>45?"🐢":"⏱️"} disclosed ${l} day${l===1?"":"s"} later · ${md(x.disclosed_date)}</small>
+    <small class="r">${x.spy_d!=null?`S&amp;P ${pct(x.spy_d)}`:""}${e!=null?` · ${e>=0?'<span style="color:var(--up)">beat</span>':'<span style="color:var(--down)">trailed</span>'}`:""}</small></div>`}).join("")}</div>`})()}
  ${f.committees?.length?`<div class="names"><b>${isEx(f)?"Agency":"Committees"}:</b> ${f.committees.map(esc).join(", ")}</div>`:""}
  <div class="names" style="font-size:12px">Weighted by the midpoint of each reported range, from purchase date to today. Covers recent disclosures only, not their full portfolio.</div>
  <div class="acts">${act("All trades by "+esc(name),"view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(name)}"`)}${act("News about "+esc(name)+"'s trades","Google News ↗",gnews(`"${name}" stock trades`))}</div>`;
