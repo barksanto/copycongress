@@ -42,6 +42,7 @@ def db():
         try: c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col}")
         except sqlite3.OperationalError: pass
     c.execute("CREATE TABLE IF NOT EXISTS exec_filings(url TEXT PRIMARY KEY, name TEXT, done TEXT)")
+    c.execute("CREATE TABLE IF NOT EXISTS ptr_done(doc_id TEXT PRIMARY KEY, n INT)")
     return c
 
 # ---------- SEC Form 4 ----------
@@ -168,6 +169,39 @@ def ingest_house_index(year):
                    f"https://disclosures-clerk.house.gov/public_disc/ptr-pdfs/{year}/{doc}.pdf"))
         n += 1
     c.commit(); print(n, "House PTR filings")
+
+# ---------- House PTR PDFs (official, full-year backfill) ----------
+PTR = re.compile(r"(?:(?P<own>SP|JT|DC)\s+)?(?P<asset>[A-Z][^()\[\]]{2,120}?)\s*\((?P<tk>[A-Z][A-Z.\-]{0,5})\)\s*\[(?P<at>[A-Z]{2})\]\s*"
+                 r"(?P<type>P|S(?:\s*\(partial\))?|E)\s+(?P<td>\d\d/\d\d/\d{4})\s*(?P<nd>\d\d/\d\d/\d{4})\s*"
+                 r"\$(?P<lo>[\d,]+)\s*-\s*\$(?P<hi>[\d,]+)", re.I)
+
+def ingest_house_ptrs(max_docs=700):
+    from pypdf import PdfReader
+    c, n_docs, n_rows = db(), 0, 0
+    docs = c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM house_filings h LEFT JOIN ptr_done d ON d.doc_id=h.doc_id "
+                     "WHERE d.doc_id IS NULL ORDER BY h.filed_date").fetchall()
+    for doc, name, filed, url in docs[:max_docs]:
+        time.sleep(0.25)
+        try: text = " ".join(" ".join((p.extract_text() or "").split()) for p in PdfReader(io.BytesIO(get(url))).pages)
+        except Exception as e: print("ptr err", doc, e); continue
+        last = (norm(name) or [""])[-1]; k = 0
+        for i, m in enumerate(PTR.finditer(text)):
+            if m.group("at").upper() not in ("ST", "OP"): continue
+            td = dt.datetime.strptime(m.group("td"), "%m/%d/%Y").date().isoformat()
+            typ = {"P": "purchase", "E": "exchange"}.get(m.group("type")[0].upper(), "sale (partial)" if "partial" in m.group("type").lower() else "sale")
+            dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'house:%'",
+                                           (m.group("tk"), td, typ[:4]))]
+            if any((norm(p) or [""])[-1] == last for p in dup): continue  # already have it from the API
+            lo, hi = (float(m.group(x).replace(",", "")) for x in ("lo", "hi"))
+            asset = re.sub(r"^.*?(?:SP|JT|DC)\s+", "", m.group("asset")).strip()[-80:]
+            c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
+                         trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (f"house:{doc}#{i}", name, None, "House", m.group("tk"), asset + (" (options)" if m.group("at").upper() == "OP" else ""),
+                       typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get((m.group("own") or "").upper(), "self"),
+                       lo, hi, td, filed, url)); k += 1
+        c.execute("INSERT OR REPLACE INTO ptr_done VALUES(?,?)", (doc, k)); c.commit()
+        n_docs += 1; n_rows += k
+    print(n_docs, "House PTRs parsed,", n_rows, "new trades")
 
 # ---------- Executive branch (OGE Form 278-T, text PDFs from Integrity.gov) ----------
 OGE = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
@@ -328,11 +362,17 @@ def ingest_prices():
         need.setdefault(t, set()).add(d)
     need.setdefault("SPY", set()).update(d for s_ in need.values() for d in s_)
     ok = 0
+    os.makedirs("docs/data/px", exist_ok=True)
     for t, dates in need.items():
         time.sleep(0.3)
         ser = series(t)
         if not ser: continue
         days = sorted(ser); ok += 1
+        keep = [d for d in days if d >= f"{dt.date.today().year - 1}-01-01"]
+        if keep:
+            d0 = dt.date.fromisoformat(keep[0])
+            json.dump({"s": keep[0], "d": [(dt.date.fromisoformat(d) - d0).days for d in keep], "c": [round(ser[d], 2) for d in keep]},
+                      open(f"docs/data/px/{re.sub(r'[^A-Z0-9.-]', '', t.upper())}.json", "w"), separators=(",", ":"))
         def at(d):  # last close on or before d
             prev = [x for x in days if x <= d]
             return (prev[-1], ser[prev[-1]]) if prev else None
@@ -426,8 +466,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

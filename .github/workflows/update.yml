@@ -39,6 +39,9 @@ jobs:
       - if: env.MODE == 'full' && env.CONGRESS_API_URL != ''
         run: python ingest.py congress
       - if: env.MODE == 'full'
+        run: python ingest.py house-ptrs
+        continue-on-error: true
+      - if: env.MODE == 'full'
         run: python ingest.py executive
         continue-on-error: true
       - if: env.MODE == 'full'

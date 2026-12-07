@@ -128,6 +128,19 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 @media(max-width:700px){.fbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:12px -18px 0;padding:0 18px}.fbar::-webkit-scrollbar{display:none}.fbar select{max-width:none;flex-shrink:0}}
 .tv{margin:14px -6px 4px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e1218;min-height:330px;position:relative}
 .tv .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:12px}
+.calc{background:linear-gradient(180deg,rgba(124,140,255,.10),rgba(34,211,154,.05));border:1px solid rgba(124,140,255,.35);border-radius:16px;padding:14px;margin:14px 0}
+.calc h4{font:700 16px "Space Grotesk",Inter,sans-serif;margin-bottom:10px}
+.crow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.crow label{font-size:11px;color:var(--dim);display:flex;flex-direction:column;gap:4px}
+.crow input{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px;font:600 14px Inter;width:100%;min-width:0;color-scheme:dark}
+.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;margin:10px 0 8px}
+.seg button{flex:1;border:0;background:none;color:var(--mute);font:600 12px Inter;padding:8px 4px;border-radius:8px;cursor:pointer}.seg button.on{background:var(--accbg);color:#c4cbff}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-bottom:10px}.chk input{accent-color:var(--acc);width:16px;height:16px}
+.cres{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.cres b{font:700 32px "Space Grotesk",Inter,sans-serif;letter-spacing:-.03em}
+.cres span{font:600 15px Inter}.cvs{font-size:13px;color:var(--mute);margin:4px 0 10px}
+.pos{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
+.pos div{display:grid;grid-template-columns:60px 1fr auto;gap:8px;font-size:12.5px;background:var(--panel2);border-radius:9px;padding:7px 10px;align-items:center}
+.pos small{color:var(--dim)}
+@media(max-width:420px){.crow{grid-template-columns:1fr 1fr}.crow label:first-child{grid-column:1/-1}}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
@@ -214,8 +227,9 @@ async function boot(){
  D.double=dbl();$("#c-double").textContent=D.double.length||"";
  kpis();chart();rank();tools();render();
 }
+const pkey=n=>{const w=String(n||"").toLowerCase().replace(/,.*$/,"").replace(/[^a-z\s-]/g,"").split(/\s+/).filter(x=>x.length>1&&!/^(jr|sr|ii|iii|iv|hon|dr|mr|mrs|ms)$/.test(x));return w.length?w[0]+" "+w[w.length-1]:""};
 const isBuy=t=>/purch|buy/i.test(t||""),okT=t=>t&&!/^(NONE|N\/A|NA|-)$/i.test(t);
-function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_date)(g[x[who]+"|"+x.ticker]??=[]).push(x)});
+function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_date)(g[(who==="politician"?pkey(x[who]):x[who])+"|"+x.ticker]??=[]).push(x)});
  Object.values(g).forEach(a=>{a.sort((p,q)=>p.trade_date<q.trade_date?-1:1);
   a.forEach(x=>{if(!isB(x))return;const prior=a.filter(y=>isB(y)&&y.trade_date<x.trade_date),sold=a.find(y=>isS(y)&&y.trade_date>=x.trade_date);
    x._prior=prior.length;x._first=prior[0]?.trade_date;x._sold=sold?.trade_date;
@@ -390,7 +404,7 @@ function sheet(x){let h="";const v=S.view;
   <div class="acts">${act("Open the filing","PDF ↗",x.url,1)}${act("Their trades on CopyCongress","view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(x.name.split(" ").slice(-1)[0])}"`)}${act("News: "+esc(x.name)+" stock trades","Google News ↗",gnews(`"${x.name}" stock trades`))}</div>`}
  $("#shc").innerHTML=h;mountTV();$("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
 const pct=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%";
-function member(name){const T=D.congress.filter(x=>x.politician===name),f=T[0]||{},mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
+function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politician)===K),f=T[0]||{},mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
  const B=T.filter(x=>isBuy(x.type)&&x.ret!=null),w=B.reduce((a,x)=>a+mid(x),0);
  const ror=w?B.reduce((a,x)=>a+x.ret*mid(x),0)/w:null,spy=w?B.reduce((a,x)=>a+(x.spy_ret??0)*mid(x),0)/w:null;
  const wins=B.filter(x=>x.ret>(x.spy_ret??0)).length,vol=T.reduce((a,x)=>a+mid(x),0),pt=(f.party||"")[0],pc=isEx(f)?"#f5c26b":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"#9aa";
@@ -399,13 +413,44 @@ function member(name){const T=D.congress.filter(x=>x.politician===name),f=T[0]||
  $("#shc").innerHTML=`<div class="shh"><div class="av" style="background:${pc}22;color:${pc}">${esc(ini)}</div><div><h3>${esc(name)}</h3><p>${isEx(f)?"🏛️ "+esc(f.title&&f.agency&&f.title.includes(f.agency)?f.title:[f.title,f.agency].filter(Boolean).join(" · ")):esc([f.party,f.chamber].filter(Boolean).join(" · "))}</p></div></div>
  <div class="shv"><b style="color:var(--${ror==null?"text":ror>=0?"up":"down"})">${ror==null?"—":pct(ror)}</b><span class="pill n">Est. return on buys</span></div>
  <div style="font-size:13px;color:var(--mute)">${spy!=null?`S&P 500 over the same holding periods: <b style="color:var(--text)">${pct(spy)}</b> · ${ror>=spy?`<b style="color:var(--up)">beating the market by ${((ror-spy)*100).toFixed(1)} pts</b>`:`<b style="color:var(--down)">trailing the market by ${((spy-ror)*100).toFixed(1)} pts</b>`}`:"Not enough priced buys yet."}</div>
+ <div class="calc" id="calc" data-k="${esc(K)}"><h4>💵 If you'd copied ${esc(name.split(" ")[0])}</h4>
+  <div class="crow"><label>Invest ($)<input id="camt" type="number" inputmode="decimal" min="1" value="${CALC.amt}"></label>
+   <label>Copy from<input id="cfrom" type="date" value="${CALC.from}"></label><label>Sell on<input id="csell" type="date" value="${CALC.sell}"></label></div>
+  <div class="seg"><button data-cm="disclosed_date" class="${CALC.mode==="disclosed_date"?"on":""}">Buy when disclosed</button><button data-cm="trade_date" class="${CALC.mode==="trade_date"?"on":""}">Buy on their trade date</button></div>
+  <label class="chk"><input type="checkbox" id="cfollow" ${CALC.follow?"checked":""}> Sell when they disclose a sale</label>
+  <div id="cout" class="cvs">Calculating…</div></div>
  ${kv([["Disclosed trades",T.length],["Priced buys",B.length],["Buys beating S&P",B.length?`${wins} of ${B.length}`:"—"],["Est. volume",money(vol)],["⚖️ Oversight trades",flags],["💰 PAC-linked trades",pac],["⚠️ Late disclosures",late]])}
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
  ${f.committees?.length?`<div class="names"><b>${isEx(f)?"Agency":"Committees"}:</b> ${f.committees.map(esc).join(", ")}</div>`:""}
  <div class="names" style="font-size:12px">Weighted by the midpoint of each reported range, from purchase date to today. Covers recent disclosures only, not their full portfolio.</div>
  <div class="acts">${act("All trades by "+esc(name),"view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(name)}"`)}${act("News about "+esc(name)+"'s trades","Google News ↗",gnews(`"${name}" stock trades`))}</div>`;
- $("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
+ $("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0;calc()}
+const today=new Date().toISOString().slice(0,10),CALC={amt:1000,from:today.slice(0,4)+"-01-01",sell:today,mode:"disclosed_date",follow:true},PX={};
+const loadPx=t=>PX[t]??=fetch("data/px/"+encodeURIComponent(t)+".json").then(r=>r.ok?r.json():null).then(j=>{if(!j)return null;const b=new Date(j.s+"T12:00");
+ return{d:j.d.map(o=>new Date(b.getTime()+o*864e5).toISOString().slice(0,10)),c:j.c}}).catch(()=>null);
+const pxAt=(p,d,after)=>{if(!p)return null;let lo=0,hi=p.d.length-1,i=-1;while(lo<=hi){const m=(lo+hi)>>1;if(p.d[m]<=d){i=m;lo=m+1}else hi=m-1}
+ if(after&&(i<0||p.d[i]<d))i++;return i>=0&&i<p.d.length?{d:p.d[i],c:p.c[i]}:null};
+async function calc(){const box=$("#calc");if(!box)return;const out=$("#cout"),K=box.dataset.k,M=CALC.mode,amt=Math.max(1,+CALC.amt||0);
+ const T=D.congress.filter(x=>pkey(x.politician)===K&&okT(x.ticker)),mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
+ const B=T.filter(x=>isBuy(x.type)&&x[M]&&x[M]>=CALC.from&&x[M]<=CALC.sell);
+ if(!B.length){out.innerHTML=`No disclosed buys between ${md(CALC.from)} and ${md(CALC.sell)}. Try an earlier "Copy from" date.`;return}
+ out.textContent="Calculating…";const tot=B.reduce((a,x)=>a+mid(x),0),spy=await loadPx("SPY");
+ let val=0,sv=0,miss=0;const rows=[];
+ for(const b of B){const w=amt*mid(b)/tot,p=await loadPx(b.ticker),e=pxAt(p,b[M],true),se=pxAt(spy,b[M],true);
+  const sale=CALC.follow&&T.find(y=>/sale|sell/i.test(y.type||"")&&y.ticker===b.ticker&&y.trade_date>=b.trade_date&&y[M]&&y[M]<=CALC.sell);
+  const xd=sale?sale[M]:CALC.sell,x=pxAt(p,xd,false),sx=pxAt(spy,xd,false);
+  if(!e||!x||x.d<e.d){val+=w;sv+=w;miss++;continue}
+  val+=w*x.c/e.c;sv+=se&&sx?w*sx.c/se.c:w;rows.push({t:b.ticker,w,r:x.c/e.c-1,ed:e.d,xd:x.d,sold:!!sale})}
+ const g=val-amt,pc=g/amt,sg=sv-amt,col=g>=0?"up":"down";const f$=v=>(v<0?"-$":"$")+Math.abs(v).toLocaleString(undefined,{maximumFractionDigits:0});
+ rows.sort((a,b)=>Math.abs(b.w*b.r)-Math.abs(a.w*a.r));
+ out.innerHTML=`<div class="cres"><b style="color:var(--${col})">${f$(val)}</b><span style="color:var(--${col})">${g>=0?"+":""}${f$(g)} (${pct(pc)})</span></div>
+  <div class="cvs">Same dollars in the S&amp;P 500: <b style="color:var(--text)">${f$(sv)}</b> (${pct(sg/amt)}) · ${val>=sv?`<b style="color:var(--up)">beat it by ${f$(val-sv)}</b>`:`<b style="color:var(--down)">trailed by ${f$(sv-val)}</b>`}</div>
+  <div class="pos">${rows.map(r=>`<div><b>${esc(r.t)}</b><small>${f$(r.w)} · ${md(r.ed)} → ${r.sold?"sold ":""}${md(r.xd)}</small><b style="color:var(--${r.r>=0?"up":"down"})">${pct(r.r)}</b></div>`).join("")}</div>
+  <div class="cvs" style="font-size:11.5px;margin-top:8px">${B.length} buys, sized by the midpoint of each reported range. Options treated as shares; dividends excluded.${miss?` ${miss} without price data held as cash.`:""} Not investment advice.</div>`}
+document.addEventListener("input",e=>{const id=e.target.id;if(!["camt","cfrom","csell"].includes(id))return;CALC[{camt:"amt",cfrom:"from",csell:"sell"}[id]]=e.target.value||CALC[{camt:"amt",cfrom:"from",csell:"sell"}[id]];clearTimeout(window._ct);window._ct=setTimeout(calc,250)});
+document.addEventListener("change",e=>{if(e.target.id==="cfollow"){CALC.follow=e.target.checked;calc()}});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-cm]");if(!b)return;CALC.mode=b.dataset.cm;document.querySelectorAll("[data-cm]").forEach(x=>x.classList.toggle("on",x===b));calc()});
 const close=()=>{$("#sbg").classList.remove("on");$("#sheet").classList.remove("on")};
 const goTab=v=>{Object.keys(F).forEach(k=>F[k]="");document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));Object.assign(S,{view:v,dir:"",min:0,ticker:"",n:40})};
 document.addEventListener("click",e=>{
