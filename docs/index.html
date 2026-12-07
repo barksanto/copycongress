@@ -269,6 +269,8 @@ function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_d
    x._held=Math.max(0,Math.round(((sold?new Date(sold.trade_date):new Date())-new Date(x.trade_date))/864e5))})})}
 const isEx=x=>x.chamber==="Executive";
 const ah=x=>{const t=x.filed_at;if(!t||t.length<16)return false;const h=+t.slice(11,13)+ +t.slice(14,16)/60;return h>=16||h<9.5};
+const isSell=t=>/sale|sell/i.test(t||"");
+const exitTag=r=>r==null?"":r<=-0.02?`<span style="color:var(--up)">📉 dodged ${pct(r)}</span>`:r>=0.02?`<span style="color:var(--down)">📈 missed ${pct(r)}</span>`:`<span style="color:var(--mute)">flat since</span>`;
 const heldTxt=x=>x._held==null?"":x._sold?(x._held?`sold after ${x._held}d`:"sold same day"):`<b class="hold">● still holding</b> · ${x._held}d`;
 const ownTxt=x=>x.owned_after==null?"":x.owned_after>0?`owns ${(+x.owned_after).toLocaleString()} sh after`:"exited position";
 const ord=n=>n+(["th","st","nd","rd"][(n%100>10&&n%100<14)?0:n%10]||"th");
@@ -325,6 +327,7 @@ const G={
   <div><b>⚡ Double signal:</b> both corporate insiders and politicians bought it.</div>
   <div><b>🏛️ Cabinet:</b> a senior executive-branch official, not a member of Congress.</div>
   <div><b>🌙 After hours:</b> filed after 4pm ET. With 23/5 trading, you can still act in the overnight session (9pm–4am ET).</div>
+  <div><b>📉 dodged / 📈 missed:</b> how the stock moved after a politician sold. "Dodged −15%" means it fell after they got out; "missed +20%" means it rose without them.</div>
   <div><b>Gold edge:</b> an insider trade worth $1M or more.</div>
   <div><b>Party tags:</b> blue = Democrat, red = Republican.</div>
   <div><b>Ranges like $15K–$50K:</b> Congress and Cabinet only report amounts in ranges, not exact dollars.</div></div>`]};
@@ -394,7 +397,7 @@ function render(){
    pt=(x.party||"")[0],pc=pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"#9aa";
    return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}<span>${nice(x.asset)}</span></div>
    <div class="person"><b class="pname" data-p="${esc(x.politician)}">${esc(x.politician)}</b>${x.oversees?.length?' <span class="reg" data-g="regulates" title="Sits on a committee overseeing this industry">⚖️</span>':""}${x.pac_total?' <span class="reg" data-g="pac" title="Company PAC donated to this member">💰</span>':""}<br>${isEx(x)?`<small style="color:var(--gold)">🏛️ ${esc((x.title||"Executive branch").split(",")[0])}</small>`:`<small style="color:${pc};background:${pc}22">${pt?esc(pt)+(x.district?"-"+esc(x.district):"")+" · ":""}${esc(x.chamber||"Congress")}${x.owner&&x.owner!=="self"?" · "+esc(x.owner):""}</small>`}</div>
-   <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`${c==="down"?"Sold":"Traded"} ${md(x.trade_date)} · disclosed ${ago(x.disclosed_date)}`}</span></div>
+   <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`${c==="down"?"Sold":"Traded"} ${md(x.trade_date)} · ${c==="down"&&x.ret!=null?exitTag(x.ret)+" since":"disclosed "+ago(x.disclosed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.amount_min)}–${money(x.amount_max)}</b><span>reported range</span>${x.url?`<br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">Filing</a>`:""}</div></div>`}
   const ini=(x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2);
   return `<div class="row" ${d}><div class="av" style="background:var(--accbg);color:var(--acct)">${esc(ini)}</div><div class="who"><b>${esc(x.name)}</b><span>${esc(x.district)} · House${x.party?" · "+esc(PARTY(x)):""}</span></div>
@@ -426,7 +429,8 @@ function sheet(x){let h="";const v=S.view;
  else if(v==="congress"){const up=isBuy(x.type),lag=days(x.trade_date,x.disclosed_date);
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.asset)}</p></div></div>
   <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>${tvBox(x.ticker)}
-  ${x.ret!=null?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
+  ${x.ret!=null&&isSell(x.type)?`<div class="flag" style="${x.ret<=-0.02?"":x.ret>=0.02?"color:var(--downt);background:var(--downbg);border-color:transparent":"color:var(--mute);background:var(--panel2);border-color:var(--line)"}">${x.ret<=-0.02?"📉":x.ret>=0.02?"📈":"➖"} <span>Since this sale the stock is <b>${pct(x.ret)}</b>${x.spy_ret!=null?` (S&amp;P 500 ${pct(x.spy_ret)})`:""}. ${x.ret<=-0.02?"A well-timed exit: they avoided the drop.":x.ret>=0.02?"They sold early and missed the gain.":"Roughly flat since they sold."}</span></div>`:""}
+  ${x.ret!=null&&!isSell(x.type)?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
   ${x.oversees?.length?`<div class="flag" style="color:var(--downt);background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
   ${x.pac_total?`<div class="flag" style="color:var(--upt);background:rgba(34,211,154,.08);border-color:rgba(34,211,154,.35)">💰 <span>Committees tied to <b>${nice(x.asset)}</b> gave <b>${money(x.pac_total)}</b> to ${esc(x.politician)}'s campaign across ${x.pac_n} contribution${x.pac_n>1?"s":""} since 2023.</span></div>`:""}
   ${lag>45?`<div class="flag">⚠️ <span>Disclosed <b>${lag} days</b> after the trade, past the STOCK Act's 45-day deadline.</span></div>`:""}
@@ -436,16 +440,27 @@ function sheet(x){let h="";const v=S.view;
  else if(v==="most"){const mid=b=>((b.amount_min||0)+(b.amount_max||0))/2,P={};
   [...x.buys,...x.sells].forEach(b=>{const k=pkey(b.politician),o=P[k]??={name:b.politician,f:b,buys:[],sells:[]};(isBuy(b.type)?o.buys:o.sells).push(b)});
   const ppl=Object.values(P).filter(o=>o.buys.length).map(o=>{o.buys.sort((a,b)=>a.trade_date<b.trade_date?-1:1);o.lo=o.buys.reduce((a,b)=>a+(b.amount_min||0),0);o.hi=o.buys.reduce((a,b)=>a+(b.amount_max||0),0);
-   o.hold=o.buys.some(b=>!b._sold);o.ret=o.buys[0].ret;return o}).sort((a,b)=>b.hi-a.hi);
+   o.hold=o.buys.some(b=>!b._sold);o.ret=o.buys[0].ret;
+   const ls=o.sells.filter(z=>z.ret!=null).sort((a,b)=>a.trade_date<b.trade_date?-1:1).pop();o.after=ls?ls.ret:null;
+   o.real=!o.hold&&ls&&o.ret!=null?(1+o.ret)/(1+ls.ret)-1:null;return o}).sort((a,b)=>b.hi-a.hi);
+  const av_=a=>a.length?a.reduce((p,q)=>p+q,0)/a.length:null,H=ppl.filter(o=>o.hold&&o.ret!=null).map(o=>o.ret),
+   SR=ppl.filter(o=>o.real!=null).map(o=>o.real),AF=[...ppl,...Object.values(P).filter(o=>!o.buys.length)].map(o=>o.after??(o.sells.filter(z=>z.ret!=null).pop()||{}).ret).filter(v=>v!=null&&!isNaN(v));
+  const hv=av_(H),sv_=av_(SR),af=av_(AF),cl=v=>v==null?"var(--dim)":`var(--${v>=0?"up":"down"})`;
   const sellers=Object.values(P).filter(o=>!o.buys.length&&o.sells.length);
   const tag=o=>{const f=o.f,pt=(f.party||"")[0],pc=isEx(f)?"var(--gold)":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"var(--dim)";return `<span style="color:${pc};font-weight:600">${isEx(f)?"🏛️ "+esc((f.title||"").split(",")[0]):esc((pt||"?")+(f.state?"-"+f.state:""))}</span>`};
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker)}</h3><p>${nice((x.asset||"").replace(/ \(options\)$/,""))}</p></div></div>${tvBox(x.ticker)}
   ${kv([["Politicians buying",x.n],["Total buys",x.buys.length],["Est. amount bought",money(x.lo)+"–"+money(x.hi)],["Still holding",`${x.holders} of ${x.n}`],["Avg return since buys",x.ret!=null?`<span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:"—"],["Party split",`<span style="color:#5b8cff">${x.D} D</span> · <span style="color:#ff5c6c">${x.R} R</span>${x.E?` · <span style="color:var(--gold)">${x.E} Cab.</span>`:""}`],["Politician sales",x.sells.length],["Corporate insiders buying",x.ins?`⚡ ${x.ins}`:"0"]])}
+  ${H.length||SR.length||AF.length?`<div class="sec">Holders vs. sellers <small>who timed it better?</small></div>
+  <div class="kvs"><div><small>Holders, on paper (${H.length})</small><b style="color:${cl(hv)}">${hv==null?"—":pct(hv)}</b></div>
+   <div><small>Sellers, locked in (${SR.length})</small><b style="color:${cl(sv_)}">${sv_==null?"—":pct(sv_)}</b></div>
+   <div style="grid-column:1/-1"><small>Stock since sellers exited (${AF.length} sale${AF.length===1?"":"s"})</small><b>${af==null?"—":exitTag(af)}</b>
+   <small style="margin-top:4px">${af==null?"":af<=-0.02?"Sellers got out ahead of a drop.":af>=0.02?"Holders were right; sellers left gains on the table.":"No real difference yet."}</small></div></div>`:""}
   <div class="sec">Who bought it <small>largest first · tap for scorecard</small></div>
   <div class="hl">${ppl.map(o=>`<div class="hr" data-p="${esc(o.name)}"><b>${esc(o.name)}</b><b class="r">${money(o.lo)}–${money(o.hi)}</b>
    <small>${tag(o)} · ${o.buys.length} buy${o.buys.length>1?"s":""} · first ${md(o.buys[0].trade_date)}${o.sells.length?` · ${o.sells.length} sale${o.sells.length>1?"s":""}`:""}</small>
-   <small class="r">${o.hold?'<span style="color:var(--up)">● holding</span>':"sold"}${o.ret!=null?` · <span style="color:var(--${o.ret>=0?"up":"down"})">${pct(o.ret)}</span>`:""}</small></div>`).join("")}</div>
-  ${sellers.length?`<div class="sec">Sold it <small>no buys in this period</small></div><div class="hl">${sellers.map(o=>`<div class="hr" data-p="${esc(o.name)}"><b>${esc(o.name)}</b><b class="r" style="color:var(--down)">${o.sells.length} sale${o.sells.length>1?"s":""}</b><small>${tag(o)}</small><small class="r">last ${md(o.sells.map(s=>s.trade_date).sort().pop())}</small></div>`).join("")}</div>`:""}
+   <small class="r">${o.hold?`<span style="color:var(--up)">● holding</span>${o.ret!=null?` · <span style="color:var(--${o.ret>=0?"up":"down"})">${pct(o.ret)}</span>`:""}`
+    :`sold${o.real!=null?` · made <span style="color:var(--${o.real>=0?"up":"down"})">${pct(o.real)}</span>`:""}${o.after!=null?" · "+exitTag(o.after):""}`}</small></div>`).join("")}</div>
+  ${sellers.length?`<div class="sec">Sold it <small>no buys in this period</small></div><div class="hl">${sellers.map(o=>`<div class="hr" data-p="${esc(o.name)}"><b>${esc(o.name)}</b><b class="r" style="color:var(--down)">${o.sells.length} sale${o.sells.length>1?"s":""}</b><small>${tag(o)}</small><small class="r">last ${md(o.sells.map(s=>s.trade_date).sort().pop())}${(()=>{const l=o.sells.filter(z=>z.ret!=null).sort((a,b)=>a.trade_date<b.trade_date?-1:1).pop();return l?" · "+exitTag(l.ret):""})()}</small></div>`).join("")}</div>`:""}
   <div class="acts">${act("All trades in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}"`)}${x.ins?act("Insider buys in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="insiders" data-v="${esc(x.ticker)}"`):""}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.ticker}" stock ${(x.asset||"").split(" ")[0]}`))}</div>`}
  else if(v==="double"){
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker)}</h3><p>${nice(x.issuer)}</p></div></div>
@@ -473,6 +488,11 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
   <div class="seg"><button data-cm="disclosed_date" class="${CALC.mode==="disclosed_date"?"on":""}">Buy when disclosed</button><button data-cm="trade_date" class="${CALC.mode==="trade_date"?"on":""}">Buy on their trade date</button></div>
   <label class="chk"><input type="checkbox" id="cfollow" ${CALC.follow?"checked":""}> Sell when they disclose a sale</label>
   <div id="cout" class="cvs">Calculating…</div></div>
+ ${(()=>{const Sl=T.filter(x=>isSell(x.type)&&x.ret!=null);if(!Sl.length)return"";
+   const good=Sl.filter(x=>x.ret<(x.spy_ret??0)).length,avg=Sl.reduce((a,x)=>a+x.ret,0)/Sl.length;
+   return `<div class="sec">Exit timing <small>${Sl.length} priced sale${Sl.length>1?"s":""}</small></div>
+   ${Sl.length>=3?`<div class="flag" style="${good/Sl.length>=.6?"":"color:var(--mute);background:var(--panel2);border-color:var(--line)"}">${good/Sl.length>=.6?"🎯":"⏱️"} <span><b>${good} of ${Sl.length}</b> sales were followed by the stock trailing the S&amp;P 500. On average the stock moved <b>${pct(avg)}</b> after they sold.</span></div>`
+   :`<div class="names">Average move after selling: <b>${pct(avg)}</b>. Needs 3+ priced sales for a timing score.</div>`}`})()}
  ${kv([["Disclosed trades",T.length],["Priced buys",B.length],["Buys beating S&P",B.length?`${wins} of ${B.length}`:"—"],["Est. volume",money(vol)],["⚖️ Oversight trades",flags],["💰 PAC-linked trades",pac],["⚠️ Late disclosures",late]])}
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
