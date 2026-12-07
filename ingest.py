@@ -307,15 +307,15 @@ def fec(path, **q):
     time.sleep(0.4)  # 1,000 req/hour on a free key
     return json.loads(get(FEC + path + "?" + urlencode({**q, "api_key": os.environ["FEC_API_KEY"]}, doseq=True)))
 
-def ingest_fec(max_calls=500):
+def ingest_fec(max_calls=500, budget_s=600):
     if not os.environ.get("FEC_API_KEY"): sys.exit("Set FEC_API_KEY")
-    c, calls = db(), 0
+    c, calls, t0 = db(), 0, time.time()
     pairs = c.execute("""SELECT DISTINCT t.politician, t.chamber, t.ticker, t.asset FROM congress_trades t
                          LEFT JOIN fec_pac f ON f.name=t.politician AND f.ticker=t.ticker
                          WHERE t.ticker IS NOT NULL AND t.asset IS NOT NULL AND f.name IS NULL
                          AND COALESCE(t.chamber,'') != 'Executive'""").fetchall()
     for name, chamber, ticker, asset in pairs:
-        if calls >= max_calls: break
+        if calls >= max_calls or time.time() - t0 > budget_s: break  # rest continues next run
         cid = c.execute("SELECT committee_id FROM fec_candidates WHERE name=?", (name,)).fetchone()
         if cid is None:
             parts = norm(name); last = parts[-1].upper() if parts else ""
