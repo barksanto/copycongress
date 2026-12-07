@@ -147,7 +147,7 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .pos{display:flex;flex-direction:column;gap:6px;max-height:260px;overflow:auto}
 .pos div{display:grid;grid-template-columns:60px 1fr auto;gap:8px;font-size:12.5px;background:var(--panel2);border-radius:9px;padding:7px 10px;align-items:center}
 .pos small{color:var(--dim)}
-@media(max-width:420px){.crow{grid-template-columns:1fr 1fr}.crow label:first-child{grid-column:1/-1}}
+@media(max-width:420px){.crow{grid-template-columns:1fr 1fr}#calc .crow label:first-child{grid-column:1/-1}}
 .split{display:flex;height:6px;border-radius:9px;overflow:hidden;background:var(--panel2);margin-top:7px;max-width:160px}.split i{display:block;height:100%}
 .hl{display:flex;flex-direction:column;gap:6px;margin:8px 0 14px}
 .hr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
@@ -260,8 +260,8 @@ function lagMap(){const m={};D.congress.forEach(x=>{const l=lagOf(x);if(l!=null&
 const speedTag=l=>l==null?"":l<=7?`<span style="color:var(--up)">⚡ ~${Math.round(l)}d to report</span>`:l>45?`<span style="color:var(--down)">🐢 ~${Math.round(l)}d to report</span>`:`<span>⏱️ ~${Math.round(l)}d to report</span>`;
 function speedData(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
  const B=D.congress.filter(x=>isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0&&(!cut||x.disclosed_date>=cut));
- const bk=[[0,7,"≤ 7 days"],[8,14,"8–14 days"],[15,30,"15–30 days"],[31,45,"31–45 days"],[46,1e9,"45+ (late)"]].map(([lo,hi,l])=>{const r=B.filter(x=>lagOf(x)>=lo&&lagOf(x)<=hi);
-  return{l,n:r.length,ex:r.length?r.reduce((a,x)=>a+exD(x),0)/r.length:null,beat:r.length?r.filter(x=>exD(x)>0).length/r.length:null,mx:med(r.map(exD))}});
+ const bk=[[0,7,"All ≤ 7 days",2],...[0,1,2,3,4,5,6,7].map(d=>[d,d,d===0?"Same day":d+" day"+(d>1?"s":""),1]),[8,14,"8–14 days"],[15,30,"15–30 days"],[31,45,"31–45 days"],[46,1e9,"45+ (late)"]].map(([lo,hi,l,sub])=>{const r=B.filter(x=>lagOf(x)>=lo&&lagOf(x)<=hi);
+  return{l,sub,n:r.length,ex:r.length?r.reduce((a,x)=>a+exD(x),0)/r.length:null,beat:r.length?r.filter(x=>exD(x)>0).length/r.length:null,mx:med(r.map(exD))}});
  const P={};B.forEach(x=>{(P[pkey(x.politician)]??={name:x.politician,f:x,b:[]}).b.push(x)});
  const ppl=Object.values(P).filter(o=>o.b.length>=3).map(o=>({...o,lag:med(o.b.map(lagOf)),ex:o.b.reduce((a,x)=>a+exD(x),0)/o.b.length,beat:o.b.filter(x=>exD(x)>0).length,
   fast:o.b.filter(x=>lagOf(x)<=14).length/o.b.length})).map(o=>{const n=o.b.length,ph=o.beat/n,z=1.28,wl=(ph+z*z/(2*n)-z*Math.sqrt(ph*(1-ph)/n+z*z/(4*n*n)))/(1+z*z/n);
@@ -400,11 +400,11 @@ function render(){
  const r=rows(),list=r.slice(0,S.n);$("#count").textContent=r.length?`${r.length.toLocaleString()} ${S.view==="speed"?"people":"result"+(r.length>1?"s":"")}`:"";
  $("#more").hidden=r.length<=S.n;
  if(!r.length&&S.view!=="speed"){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
- let pre="";if(S.view==="speed"){const {bk,B}=speedData(),best=bk.reduce((a,b)=>b.n>=20&&(a==null||b.ex>a.ex)?b:a,null),mxa=Math.max(...bk.map(b=>Math.abs(b.ex||0)),.01);
+ let pre="";if(S.view==="speed"){const {bk,B}=speedData(),best=bk.reduce((a,b)=>b.n>=20&&b.sub!==2&&(a==null||b.ex>a.ex)?b:a,null),mxa=Math.max(...bk.map(b=>Math.abs(b.ex||0)),.01);
   pre=`<div class="card" style="margin-bottom:12px"><h2><span>Report speed vs. results<span class="i" data-g="speed">i</span></span><small>${B.length} priced buys</small></h2>
   <table class="btab"><tr><th>Reported within</th><th>Buys</th><th>vs S&amp;P after disclosure</th><th>Beat S&amp;P</th></tr>
-  ${bk.map(b=>`<tr class="${b===best?"best":""}"><td>${b.l}${b===best?" 🏆":""}</td><td>${b.n}</td><td style="color:var(--${(b.ex??0)>=0?"up":"down"})">${b.ex==null?"—":pct(b.ex)}<span class="bar2" style="width:${Math.abs(b.ex||0)/mxa*40}px;background:var(--${(b.ex??0)>=0?"up":"down"})"></span></td><td>${b.beat==null?"—":Math.round(b.beat*100)+"%"}</td></tr>`).join("")}</table>
-  <p class="desc" style="font-size:11.5px">Average excess return vs. the S&amp;P 500 from each buy's disclosure date to today. Small groups swing more; check the buy counts.</p></div>
+  ${bk.filter(b=>b.n||b.sub!==1).map(b=>`<tr class="${b===best?"best":""}" style="${b.sub===1?"font-size:12.5px":b.sub===2?"font-weight:700":""}"><td>${b.sub===1?"&nbsp;&nbsp;↳ ":""}${b.l}${b===best?" 🏆":""}</td><td>${b.n}</td><td style="color:var(--${(b.ex??0)>=0?"up":"down"})">${b.ex==null?"—":pct(b.ex)}<span class="bar2" style="width:${Math.abs(b.ex||0)/mxa*40}px;background:var(--${(b.ex??0)>=0?"up":"down"})"></span></td><td>${b.beat==null?"—":Math.round(b.beat*100)+"%"}</td></tr>`).join("")}</table>
+  <p class="desc" style="font-size:11.5px">Average excess return vs. the S&amp;P 500 from each buy's disclosure date to today. Small groups swing more; check the buy counts. 🏆 needs 20+ buys.</p></div>
   <div class="sec" style="margin:4px 2px 8px">${{rel:"🧭 Most reliable: consistently fast to report and consistently beating the S&P",copy:"🎯 Most copyable: report within ~2 weeks, ranked by results",fast:"⚡ Fastest reporters",slow:"🐢 Slowest reporters"}[S.ssort||"rel"]} <small>3+ priced buys</small></div>`}
  cur=list;$("#feed").innerHTML=pre+list.map((x,i)=>{
   if(S.view==="speed"){const f=x.f,pt=(f.party||"")[0],pc=isEx(f)?"var(--gold)":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"var(--dim)",nw=x.name.replace(/,.*$/,"").split(" ").filter(w=>/^[A-Z][a-z]/.test(w)),ini=(nw[0]?.[0]||"")+(nw.length>1?nw[nw.length-1][0]:"");
@@ -456,14 +456,14 @@ function mountTV(re){const el=document.querySelector("#shc [data-tv]");if(!el)re
 function sheet(x){let h="";const v=S.view;
  if(v==="insiders"){const up=x.direction==="buy";
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.issuer)}</p></div></div>
-  <div class="shv"><b class="${up?"up":"down"}" style="color:var(--${up?"up":"down"})">${money(x.value)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Insider buy":"▼ Insider sell"}</span></div>${tvBox(x.ticker)}
+  <div class="shv"><b class="${up?"up":"down"}" style="color:var(--${up?"up":"down"})">${money(x.value)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Insider buy":"▼ Insider sell"}</span></div>${tcalcBox(x)}${tvBox(x.ticker)}
   ${kv([[up?"Purchased":"Sold",md(x.trade_date)],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)],...(up?[["Status",x.owned_after!=null?(x.owned_after>0?`Holding ${(+x.owned_after).toLocaleString()} sh`:"Fully exited"):x._sold?`Sold ${md(x._sold)} (${x._held}d)`:`Still holding · ${x._held} days`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),["Insider",nice(x.owner)],["Role",nice(x.role)||"Insider"],["Shares",(+x.shares).toLocaleString()],["Shares owned after",x.owned_after==null?"":x.owned_after>0?(+x.owned_after).toLocaleString():"0 (fully exited)"],["Price","$"+(+x.price).toFixed(2)]])}
   ${ah(x)?`<div class="flag">🌙 <span>Filed after hours. With 23/5 trading, you can act in the overnight session (9pm–4am ET) before the next open.</span></div>`:""}
   <div class="acts">${act("Official SEC filing","sec.gov ↗",x.url,1)}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.issuer}" stock`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("More from this insider","search →","",0,`data-go="q" data-v="${esc(x.owner)}"`)}</div>`}
  else if(v==="congress"){const up=isBuy(x.type),lag=days(x.trade_date,x.disclosed_date);
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.asset)}</p></div></div>
-  <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>${tvBox(x.ticker)}
+  <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>${tcalcBox(x)}${tvBox(x.ticker)}
   ${x.ret!=null&&isSell(x.type)?`<div class="flag" style="${x.ret<=-0.02?"":x.ret>=0.02?"color:var(--downt);background:var(--downbg);border-color:transparent":"color:var(--mute);background:var(--panel2);border-color:var(--line)"}">${x.ret<=-0.02?"📉":x.ret>=0.02?"📈":"➖"} <span>Since this sale the stock is <b>${pct(x.ret)}</b>${x.spy_ret!=null?` (S&amp;P 500 ${pct(x.spy_ret)})`:""}. ${x.ret<=-0.02?"A well-timed exit: they avoided the drop.":x.ret>=0.02?"They sold early and missed the gain.":"Roughly flat since they sold."}</span></div>`:""}
   ${x.ret!=null&&!isSell(x.type)?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
   ${x.oversees?.length?`<div class="flag" style="color:var(--downt);background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
@@ -506,7 +506,7 @@ function sheet(x){let h="";const v=S.view;
  else{h=`<div class="shh"><div class="av" style="background:var(--accbg);color:var(--acct)">${esc((x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2))}</div><div><h3>${esc(x.name)}</h3><p>${esc(x.district)} · House</p></div></div>
   ${kv([["Report","Periodic Transaction Report"],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)]])}
   <div class="acts">${act("Open the filing","PDF ↗",x.url,1)}${act("Their trades on CopyCongress","view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(x.name.split(" ").slice(-1)[0])}"`)}${act("News: "+esc(x.name)+" stock trades","Google News ↗",gnews(`"${x.name}" stock trades`))}</div>`}
- $("#shc").innerHTML=h;mountTV();$("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
+ $("#shc").innerHTML=h;mountTV();tcalc();$("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
 const pct=v=>(v>=0?"+":"")+(v*100).toFixed(1)+"%";
 function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politician)===K),f=T[0]||{},mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
  const B=T.filter(x=>isBuy(x.type)&&x.ret!=null),w=B.reduce((a,x)=>a+mid(x),0);
@@ -518,8 +518,9 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
  <div class="shv"><b style="color:var(--${ror==null?"text":ror>=0?"up":"down"})">${ror==null?"—":pct(ror)}</b><span class="pill n">Est. return on buys</span></div>
  <div style="font-size:13px;color:var(--mute)">${spy!=null?`S&P 500 over the same holding periods: <b style="color:var(--text)">${pct(spy)}</b> · ${ror>=spy?`<b style="color:var(--up)">beating the market by ${((ror-spy)*100).toFixed(1)} pts</b>`:`<b style="color:var(--down)">trailing the market by ${((spy-ror)*100).toFixed(1)} pts</b>`}`:"Not enough priced buys yet."}</div>
  <div class="calc" id="calc" data-k="${esc(K)}"><h4>💵 If you'd copied ${esc(name.split(" ")[0])}</h4>
+  <div class="tools" style="margin:0 0 10px">${[["first","Since first buy"],["ytd","This year"],["90","90 days"],["30","30 days"]].map(([k,l])=>`<button class="chip ${CALC.preset===k?"on":""}" data-cp="${k}">${l}</button>`).join("")}</div>
   <div class="crow"><label>Invest ($)<input id="camt" type="number" inputmode="decimal" min="1" value="${CALC.amt}"></label>
-   <label>Copy from<input id="cfrom" type="date" value="${CALC.from}"></label><label>Sell on<input id="csell" type="date" value="${CALC.sell}"></label></div>
+   <label>Copy from<input id="cfrom" type="date" value="${CALC.preset==="first"?(T.filter(x=>isBuy(x.type)&&x.disclosed_date).map(x=>x.disclosed_date).sort()[0]||CALC.from):CALC.from}"></label><label>Sell on<input id="csell" type="date" value="${CALC.sell}"></label></div>
   <div class="seg"><button data-cm="disclosed_date" class="${CALC.mode==="disclosed_date"?"on":""}">Buy when disclosed</button><button data-cm="trade_date" class="${CALC.mode==="trade_date"?"on":""}">Buy on their trade date</button></div>
   <label class="chk"><input type="checkbox" id="cfollow" ${CALC.follow?"checked":""}> Sell when they disclose a sale</label>
   <div id="cout" class="cvs">Calculating…</div></div>
@@ -533,8 +534,8 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
  ${(()=>{const L=T.filter(x=>isBuy(x.type)&&okT(x.ticker)&&lagOf(x)!=null).sort((a,b)=>a.trade_date<b.trade_date?1:-1).slice(0,30);if(!L.length)return"";
-   return `<div class="sec">Trade log <small>delay → result since disclosure</small></div><div class="hl">${L.map(x=>{const e=exD(x),l=lagOf(x);
-    return `<div class="hr" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}"><b>${esc(x.ticker)} <small style="font-weight:400">· bought ${md(x.trade_date)}</small></b>
+   return `<div class="sec">Trade log <small>tap a trade to copy it</small></div><div class="hl">${L.map(x=>{const e=exD(x),l=lagOf(x);
+    return `<div class="hr" data-tr="${esc(x.politician)}|${esc(x.ticker)}|${esc(x.trade_date)}|${esc(x.disclosed_date)}"><b>${esc(x.ticker)} <small style="font-weight:400">· bought ${md(x.trade_date)}</small></b>
     <b class="r" style="color:var(--${(x.ret_d??0)>=0?"up":"down"})">${x.ret_d!=null?pct(x.ret_d):"—"}</b>
     <small>${l<=7?"⚡":l>45?"🐢":"⏱️"} disclosed ${l} day${l===1?"":"s"} later · ${md(x.disclosed_date)}</small>
     <small class="r">${x.spy_d!=null?`S&amp;P ${pct(x.spy_d)}`:""}${e!=null?` · ${e>=0?'<span style="color:var(--up)">beat</span>':'<span style="color:var(--down)">trailed</span>'}`:""}</small></div>`}).join("")}</div>`})()}
@@ -542,12 +543,12 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
  <div class="names" style="font-size:12px">Weighted by the midpoint of each reported range, from purchase date to today. Covers recent disclosures only, not their full portfolio.</div>
  <div class="acts">${act("All trades by "+esc(name),"view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(name)}"`)}${act("News about "+esc(name)+"'s trades","Google News ↗",gnews(`"${name}" stock trades`))}</div>`;
  $("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0;calc()}
-const today=new Date().toISOString().slice(0,10),CALC={amt:1000,from:today.slice(0,4)+"-01-01",sell:today,mode:"disclosed_date",follow:true},PX={};
+const today=new Date().toISOString().slice(0,10),CALC={amt:1000,from:today.slice(0,4)+"-01-01",sell:today,mode:"disclosed_date",follow:true,preset:"first"},PX={};
 const loadPx=t=>PX[t]??=fetch("data/px/"+encodeURIComponent(t)+".json").then(r=>r.ok?r.json():null).then(j=>{if(!j)return null;const b=new Date(j.s+"T12:00");
  return{d:j.d.map(o=>new Date(b.getTime()+o*864e5).toISOString().slice(0,10)),c:j.c}}).catch(()=>null);
 const pxAt=(p,d,after)=>{if(!p)return null;let lo=0,hi=p.d.length-1,i=-1;while(lo<=hi){const m=(lo+hi)>>1;if(p.d[m]<=d){i=m;lo=m+1}else hi=m-1}
  if(after&&(i<0||p.d[i]<d))i++;return i>=0&&i<p.d.length?{d:p.d[i],c:p.c[i]}:null};
-async function calc(){const box=$("#calc");if(!box)return;const out=$("#cout"),K=box.dataset.k,M=CALC.mode,amt=Math.max(1,+CALC.amt||0);
+async function calc(){const box=$("#calc");if(!box)return;if(CALC.preset==="first")CALC.from=$("#cfrom").value;const out=$("#cout"),K=box.dataset.k,M=CALC.mode,amt=Math.max(1,+CALC.amt||0);
  const T=D.congress.filter(x=>pkey(x.politician)===K&&okT(x.ticker)),mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
  const B=T.filter(x=>isBuy(x.type)&&x[M]&&x[M]>=CALC.from&&x[M]<=CALC.sell);
  if(!B.length){out.innerHTML=`No disclosed buys between ${md(CALC.from)} and ${md(CALC.sell)}. Try an earlier "Copy from" date.`;return}
@@ -564,9 +565,29 @@ async function calc(){const box=$("#calc");if(!box)return;const out=$("#cout"),K
   <div class="cvs">Same dollars in the S&amp;P 500: <b style="color:var(--text)">${f$(sv)}</b> (${pct(sg/amt)}) · ${val>=sv?`<b style="color:var(--up)">beat it by ${f$(val-sv)}</b>`:`<b style="color:var(--down)">trailed by ${f$(sv-val)}</b>`}</div>
   <div class="pos">${rows.map(r=>`<div><b>${esc(r.t)}</b><small>${f$(r.w)} · ${md(r.ed)} → ${r.sold?"sold ":""}${md(r.xd)}</small><b style="color:var(--${r.r>=0?"up":"down"})">${pct(r.r)}</b></div>`).join("")}</div>
   <div class="cvs" style="font-size:11.5px;margin-top:8px">${B.length} buys, sized by the midpoint of each reported range. Options treated as shares; dividends excluded.${miss?` ${miss} without price data held as cash.`:""} Not investment advice.</div>`}
-document.addEventListener("input",e=>{const id=e.target.id;if(!["camt","cfrom","csell"].includes(id))return;CALC[{camt:"amt",cfrom:"from",csell:"sell"}[id]]=e.target.value||CALC[{camt:"amt",cfrom:"from",csell:"sell"}[id]];clearTimeout(window._ct);window._ct=setTimeout(calc,250)});
+document.addEventListener("input",e=>{const id=e.target.id;if(id==="cfrom"){CALC.preset="";document.querySelectorAll("[data-cp]").forEach(x=>x.classList.remove("on"))}
+ if(id==="tamt"||id==="tsell"){CALC[id==="tamt"?"amt":"tsell"]=e.target.value;clearTimeout(window._tt);window._tt=setTimeout(tcalc,200);return}
+ if(!["camt","cfrom","csell"].includes(id))return;CALC[{camt:"amt",cfrom:"from",csell:"sell"}[id]]=e.target.value||CALC[{camt:"amt",cfrom:"from",csell:"sell"}[id]];clearTimeout(window._ct);window._ct=setTimeout(calc,250)});
 document.addEventListener("change",e=>{if(e.target.id==="cfollow"){CALC.follow=e.target.checked;calc()}});
-document.addEventListener("click",e=>{const b=e.target.closest("[data-cm]");if(!b)return;CALC.mode=b.dataset.cm;document.querySelectorAll("[data-cm]").forEach(x=>x.classList.toggle("on",x===b));calc()});
+document.addEventListener("click",e=>{const cp=e.target.closest("[data-cp]");if(cp){const k=cp.dataset.cp;CALC.preset=k;
+  const B=$("#calc")&&D.congress.filter(x=>pkey(x.politician)===$("#calc").dataset.k&&isBuy(x.type)&&x.disclosed_date);
+  CALC.from=k==="first"?(B.map(x=>x.disclosed_date).sort()[0]||CALC.from):k==="ytd"?today.slice(0,4)+"-01-01":new Date(Date.now()-k*864e5).toISOString().slice(0,10);
+  $("#cfrom").value=CALC.from;document.querySelectorAll("[data-cp]").forEach(x=>x.classList.toggle("on",x===cp));calc();return}
+ const tm=e.target.closest("[data-tm]");if(tm){CALC.tmode=tm.dataset.tm;document.querySelectorAll("[data-tm]").forEach(x=>x.classList.toggle("on",x===tm));tcalc();return}
+ const b=e.target.closest("[data-cm]");if(!b)return;CALC.mode=b.dataset.cm;document.querySelectorAll("[data-cm]").forEach(x=>x.classList.toggle("on",x===b));calc()});
+const tcalcBox=x=>!okT(x.ticker)||!(S.view==="insiders"?x.direction==="buy":isBuy(x.type))?"":`<div class="calc" id="tcalc" data-t="${esc(x.ticker)}" data-td="${esc(x.trade_date||"")}" data-dd="${esc(x.disclosed_date||x.filed_date||"")}" data-sold="${esc(x._sold||"")}">
+  <h4>💵 If you'd copied this trade</h4>
+  <div class="seg" style="margin-top:0"><button data-tm="d" class="${CALC.tmode!=="t"?"on":""}">Buy on disclosure (${md(x.disclosed_date||x.filed_date)})</button><button data-tm="t" class="${CALC.tmode==="t"?"on":""}">Buy on their trade date (${md(x.trade_date)})</button></div>
+  <div class="crow" style="grid-template-columns:1fr 1fr"><label>Invest ($)<input id="tamt" type="number" inputmode="decimal" min="1" value="${CALC.amt}"></label>
+  <label>Sell on<input id="tsell" type="date" value="${CALC.tsell||today}" max="${today}"></label></div><div id="tout" class="cvs" style="margin-top:10px">Calculating…</div></div>`;
+async function tcalc(){const b=$("#tcalc");if(!b)return;const o=$("#tout"),t=b.dataset.t,ent=CALC.tmode==="t"?b.dataset.td:b.dataset.dd,sell=CALC.tsell||today,amt=Math.max(1,+CALC.amt||0);
+ const [p,spy]=await Promise.all([loadPx(t),loadPx("SPY")]);const e=pxAt(p,ent,true),x=pxAt(p,sell,false),se=pxAt(spy,ent,true),sx=pxAt(spy,sell,false);
+ if(!p){o.innerHTML="No price history for this stock yet.";return}if(!e||!x||x.d<e.d){o.innerHTML="Pick a sell date after the buy date.";return}
+ const v=amt*x.c/e.c,g=v-amt,sv=se&&sx?amt*sx.c/se.c:null,col=g>=0?"up":"down",f$=n=>(n<0?"-$":"$")+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:0});
+ o.innerHTML=`<div class="cres"><b style="color:var(--${col})">${f$(v)}</b><span style="color:var(--${col})">${g>=0?"+":""}${f$(g)} (${pct(g/amt)})</span></div>
+  <div class="cvs">Bought ${md(e.d)} at $${e.c.toFixed(2)} → ${sell===today?"today":md(x.d)} at $${x.c.toFixed(2)}${sv!=null?` · S&amp;P 500: <b style="color:var(--text)">${f$(sv)}</b> (${pct(sv/amt-1)}) · ${v>=sv?'<b style="color:var(--up)">beat it</b>':'<b style="color:var(--down)">trailed</b>'}`:""}</div>
+  ${b.dataset.sold?`<div class="cvs" style="font-size:12px">They sold on ${md(b.dataset.sold)}. <a href="#" data-ts="${esc(b.dataset.sold)}" style="color:var(--acc)">See result if you sold then</a></div>`:""}`}
+document.addEventListener("click",e=>{const a=e.target.closest("[data-ts]");if(!a)return;e.preventDefault();CALC.tsell=a.dataset.ts;$("#tsell").value=a.dataset.ts;tcalc()});
 const close=()=>{$("#sbg").classList.remove("on");$("#sheet").classList.remove("on")};
 const goTab=v=>{Object.keys(F).forEach(k=>F[k]="");document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));Object.assign(S,{view:v,dir:"",min:0,ticker:"",n:40})};
 document.addEventListener("click",e=>{
@@ -587,6 +608,8 @@ document.addEventListener("click",e=>{
  const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
 });
 document.addEventListener("click",e=>{if(e.defaultPrevented)return;const r=e.target.closest(".row");if(r&&!e.target.closest("[data-t],[data-g],[data-p],a")&&cur[r.dataset.i])sheet(cur[r.dataset.i])});
+document.addEventListener("click",e=>{const r=e.target.closest("[data-tr]");if(!r)return;const [p,t,td,dd]=r.dataset.tr.split("|");
+ const x=D.congress.find(y=>y.politician===p&&y.ticker===t&&y.trade_date===td&&y.disclosed_date===dd);if(!x)return;const v=S.view;S.view="congress";sheet(x);S.view=v});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
 let y0=null;$("#sheet").addEventListener("touchstart",e=>{y0=$("#sheet").scrollTop<=0?e.touches[0].clientY:null},{passive:true});
 $("#sheet").addEventListener("touchend",e=>{if(y0!=null&&e.changedTouches[0].clientY-y0>80)close();y0=null});
