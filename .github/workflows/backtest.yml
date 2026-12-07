@@ -1,0 +1,18 @@
+name: Backtest
+on:
+  workflow_dispatch:
+    inputs:
+      member: { description: "House member name (part)", default: "Pelosi" }
+      year: { default: "2026" }
+      stake: { default: "1000" }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q pypdf
+      - run: python backtest.py "${{ inputs.member }}" "${{ inputs.year }}" "${{ inputs.stake }}"
