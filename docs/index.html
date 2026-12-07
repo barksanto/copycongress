@@ -7,17 +7,24 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#07090d;--panel:#0e1218;--panel2:#141a22;--line:#1e2631;--text:#e9eef5;--mute:#8492a6;--dim:#5a6678;
+:root{--acct:#c4cbff;--upt:#a8f0d4;--downt:#ffb4c0;--hdr:rgba(7,9,13,.72);--hover:#10151c;--glow1:rgba(124,140,255,.13);--glow2:rgba(34,211,154,.08);--tip:#000;--bg:#07090d;--panel:#0e1218;--panel2:#141a22;--line:#1e2631;--text:#e9eef5;--mute:#8492a6;--dim:#5a6678;
 --up:#22d39a;--upbg:rgba(34,211,154,.12);--down:#ff5c7a;--downbg:rgba(255,92,122,.12);--acc:#7c8cff;--accbg:rgba(124,140,255,.14);--gold:#f5c26b}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:Inter,system-ui,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1,"cv11" 1;min-height:100vh;
-background-image:radial-gradient(900px 500px at 85% -10%,rgba(124,140,255,.13),transparent 60%),radial-gradient(700px 400px at -10% 10%,rgba(34,211,154,.08),transparent 60%)}
+background-image:radial-gradient(900px 500px at 85% -10%,var(--glow1),transparent 60%),radial-gradient(700px 400px at -10% 10%,var(--glow2),transparent 60%)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 18px calc(40px + env(safe-area-inset-bottom))}
 .num,h1,h2,.kv{font-family:"Space Grotesk",Inter,sans-serif}
-header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:rgba(7,9,13,.72);border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:var(--hdr);border-bottom:1px solid var(--line)}
 .bar{display:flex;align-items:center;gap:14px;height:62px;max-width:1180px;margin:0 auto;padding:0 18px}
 .logo{display:flex;align-items:center;gap:10px;font:700 19px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em;white-space:nowrap}
 .mark{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--acc),var(--up));display:grid;place-items:center;box-shadow:0 6px 20px -6px rgba(124,140,255,.7)}
+[data-theme=light]{--bg:#e9ecf1;--panel:#f5f6f8;--panel2:#e3e7ed;--line:#d3d9e1;--text:#1a2230;--mute:#5a6578;--dim:#808a9a;
+--up:#0c8f63;--upbg:rgba(12,143,99,.11);--down:#cf3550;--downbg:rgba(207,53,80,.10);--acc:#4f5fe0;--accbg:rgba(79,95,224,.11);--gold:#9a6408;
+--acct:#3f4cc4;--upt:#0b6e4d;--downt:#a82a42;--hdr:rgba(233,236,241,.82);--hover:#eef0f4;--glow1:rgba(79,95,224,.08);--glow2:rgba(12,143,99,.06);--tip:#1a2230;color-scheme:light}
+[data-theme=light] .tip{color:#f5f6f8}[data-theme=light] .sbg.on{background:rgba(26,34,48,.35)}
+[data-theme=light] .col .b.u{background:linear-gradient(180deg,#22c48c,#0c8f63)}[data-theme=light] .col .b.d{background:linear-gradient(180deg,#f06a82,#cf3550)}
+.theme{width:34px;height:34px;flex-shrink:0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);cursor:pointer;display:grid;place-items:center}
+.theme svg{width:16px;height:16px}
 .mark svg{width:17px;height:17px}
 .logo b{color:var(--up);font-weight:700}
 .search{flex:1;max-width:380px;margin-left:auto;position:relative}
@@ -49,7 +56,7 @@ header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backd
 .col .b.u{background:linear-gradient(180deg,#3ff0b5,#16a87a)}.col .b.d{background:linear-gradient(180deg,#ff7d95,#c93a57);border-radius:2px 2px 6px 6px}
 .col span{font-size:10px;color:var(--dim);text-align:center;margin-top:6px}
 .col:hover .tip{opacity:1}
-.tip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:#000;border:1px solid var(--line);padding:6px 8px;border-radius:8px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:5}
+.tip{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--tip);border:1px solid var(--line);padding:6px 8px;border-radius:8px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:.15s;z-index:5}
 .legend{display:flex;gap:14px;font-size:12px;color:var(--mute);margin-top:12px}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:3px;margin-right:6px}
 .rank{display:flex;flex-direction:column;gap:9px}
@@ -67,14 +74,14 @@ header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backd
 .tab .c{font-size:11px;color:var(--dim);margin-left:5px}
 .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
 .chip{border:1px solid var(--line);background:transparent;color:var(--mute);font:500 12px Inter;padding:7px 12px;border-radius:99px;cursor:pointer;transition:.15s}
-.chip.on{background:var(--accbg);border-color:rgba(124,140,255,.5);color:#c4cbff}
+.chip.on{background:var(--accbg);border-color:rgba(124,140,255,.5);color:var(--acct)}
 .chip.on.up{background:var(--upbg);border-color:rgba(34,211,154,.5);color:var(--up)}.chip.on.down{background:var(--downbg);border-color:rgba(255,92,122,.5);color:var(--down)}
 .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
 .active-f{margin-left:auto;font-size:12px;color:var(--mute)}
 .active-f b{color:var(--text);background:var(--panel2);padding:4px 8px;border-radius:8px;margin-left:4px;cursor:pointer}
 .feed{display:flex;flex-direction:column;gap:8px}
 .row{display:grid;grid-template-columns:44px minmax(0,1.6fr) minmax(0,1.3fr) 110px 130px;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 16px;transition:.2s;animation:in .4s both}
-.row:hover{border-color:#2b3644;transform:translateY(-1px);background:#10151c}
+.row:hover{border-color:var(--line);transform:translateY(-1px);background:var(--hover)}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 .av{width:44px;height:44px;border-radius:13px;display:grid;place-items:center;font:700 13px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em;cursor:pointer}
 .who b{display:inline;font:600 15px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.01em;cursor:pointer}
@@ -82,7 +89,7 @@ header{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);-webkit-backd
 .person{font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .person small{display:inline-block;font-size:11px;color:var(--gold);background:rgba(245,194,107,.1);padding:2px 7px;border-radius:6px;margin-top:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pill{display:inline-flex;align-items:center;gap:5px;font:600 12px Inter;padding:5px 10px;border-radius:99px}
-.pill.up{color:var(--up);background:var(--upbg)}.pill.down{color:var(--down);background:var(--downbg)}.pill.n{color:#c4cbff;background:var(--accbg)}
+.pill.up{color:var(--up);background:var(--upbg)}.pill.down{color:var(--down);background:var(--downbg)}.pill.n{color:var(--acct);background:var(--accbg)}
 .amt{text-align:right}.amt b{display:block;font:600 17px "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:-.02em}
 .amt span{font-size:12px;color:var(--dim)}
 .amt b.up{color:var(--up)}.amt b.down{color:var(--down)}
@@ -109,31 +116,31 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .acts{display:flex;flex-direction:column;gap:8px}
 .act{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;border-radius:13px;background:var(--panel2);border:1px solid var(--line);color:var(--text);text-decoration:none;font:600 14px Inter;cursor:pointer;width:100%;text-align:left}
 .act.pri{background:linear-gradient(135deg,#7c8cff,#5b6cf0);border-color:transparent}.act span{color:var(--mute);font-weight:500}.act.pri span{color:#e5e8ff}
-.hold{color:var(--up);font-weight:600}.rep{display:inline-block;font:600 11px Inter;color:#c4cbff;background:var(--accbg);padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:1px}.reg{font-size:12px}.pname{cursor:pointer;font-weight:600;text-decoration:underline dotted var(--dim);text-underline-offset:3px}.help{width:34px;height:34px;flex-shrink:0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);font:700 15px Inter;cursor:pointer}
+.hold{color:var(--up);font-weight:600}.rep{display:inline-block;font:600 11px Inter;color:var(--acct);background:var(--accbg);padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:1px}.reg{font-size:12px}.pname{cursor:pointer;font-weight:600;text-decoration:underline dotted var(--dim);text-underline-offset:3px}.help{width:34px;height:34px;flex-shrink:0;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--mute);font:700 15px Inter;cursor:pointer}
 .i{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--line);color:var(--dim);font:700 10px Inter;cursor:pointer;margin-left:6px;vertical-align:2px}
 .legend2{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 22px}
 .lg{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 12px;cursor:pointer;transition:.15s;text-align:left;color:var(--text)}
 .lg:hover{border-color:#2b3644}.lg b{display:block;font:600 13px Inter}.lg span{display:block;font-size:11.5px;color:var(--mute);margin-top:3px;line-height:1.35}
 .desc{font-size:13px;color:var(--mute);margin:10px 2px 0;line-height:1.45}
 .steps{display:flex;flex-direction:column;gap:10px;margin:16px 0}.st{display:flex;gap:12px;align-items:flex-start}
-.st i{font-style:normal;flex-shrink:0;width:26px;height:26px;border-radius:8px;background:var(--accbg);color:#c4cbff;display:grid;place-items:center;font:700 12px Inter}
+.st i{font-style:normal;flex-shrink:0;width:26px;height:26px;border-radius:8px;background:var(--accbg);color:var(--acct);display:grid;place-items:center;font:700 12px Inter}
 .st p{font-size:14px;line-height:1.45;color:var(--mute)}.st b{color:var(--text)}
 .gl{display:flex;flex-direction:column;gap:12px;margin:14px 0}.gl div{font-size:13.5px;color:var(--mute);line-height:1.45}.gl b{color:var(--text)}
 @media(max-width:700px){.legend2{grid-template-columns:repeat(2,1fr)}}
 .fbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
 .fbar select{appearance:none;-webkit-appearance:none;background:var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238492a6'/%3E%3C/svg%3E") no-repeat right 10px center;border:1px solid var(--line);color:var(--text);font:500 12.5px Inter;padding:8px 26px 8px 11px;border-radius:10px;outline:none;max-width:48%}
-.fbar select.on{border-color:rgba(124,140,255,.6);background-color:var(--accbg);color:#c4cbff}
+.fbar select.on{border-color:rgba(124,140,255,.6);background-color:var(--accbg);color:var(--acct)}
 .fbar .reset{background:none;border:0;color:var(--acc);font:600 12.5px Inter;cursor:pointer;padding:8px 4px}
 .count{font-size:12px;color:var(--dim);margin:10px 2px 0}
 @media(max-width:700px){.fbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:12px -18px 0;padding:0 18px}.fbar::-webkit-scrollbar{display:none}.fbar select{max-width:none;flex-shrink:0}}
-.tv{margin:14px -6px 4px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#0e1218;min-height:330px;position:relative}
+.tv{margin:14px -6px 4px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--panel);min-height:330px;position:relative}
 .tv .ld{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:12px}
 .calc{background:linear-gradient(180deg,rgba(124,140,255,.10),rgba(34,211,154,.05));border:1px solid rgba(124,140,255,.35);border-radius:16px;padding:14px;margin:14px 0}
 .calc h4{font:700 16px "Space Grotesk",Inter,sans-serif;margin-bottom:10px}
 .crow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.crow label{min-width:0;font-size:11px;color:var(--dim);display:flex;flex-direction:column;gap:4px}
 .crow input{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;max-width:100%;text-align:left;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px;font:600 14px Inter;width:100%;min-width:0;color-scheme:dark}
 .crow input::-webkit-date-and-time-value{text-align:left}.seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:3px;margin:10px 0 8px}
-.seg button{flex:1;border:0;background:none;color:var(--mute);font:600 12px Inter;padding:8px 4px;border-radius:8px;cursor:pointer}.seg button.on{background:var(--accbg);color:#c4cbff}
+.seg button{flex:1;border:0;background:none;color:var(--mute);font:600 12px Inter;padding:8px 4px;border-radius:8px;cursor:pointer}.seg button.on{background:var(--accbg);color:var(--acct)}
 .chk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);margin-bottom:10px}.chk input{accent-color:var(--acc);width:16px;height:16px}
 .cres{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.cres b{font:700 32px "Space Grotesk",Inter,sans-serif;letter-spacing:-.03em}
 .cres span{font:600 15px Inter}.cvs{font-size:13px;color:var(--mute);margin:4px 0 10px}
@@ -141,6 +148,11 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .pos div{display:grid;grid-template-columns:60px 1fr auto;gap:8px;font-size:12.5px;background:var(--panel2);border-radius:9px;padding:7px 10px;align-items:center}
 .pos small{color:var(--dim)}
 @media(max-width:420px){.crow{grid-template-columns:1fr 1fr}.crow label:first-child{grid-column:1/-1}}
+.split{display:flex;height:6px;border-radius:9px;overflow:hidden;background:var(--panel2);margin-top:7px;max-width:160px}.split i{display:block;height:100%}
+.hl{display:flex;flex-direction:column;gap:6px;margin:8px 0 14px}
+.hr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.hr b{font:600 14px Inter;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hr small{font-size:11.5px;color:var(--mute)}.hr .r{text-align:right}
+.sec{font:700 14px "Space Grotesk",Inter,sans-serif;margin:16px 0 4px;display:flex;justify-content:space-between}.sec small{font:500 12px Inter;color:var(--dim)}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
@@ -161,6 +173,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  <div class="logo"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#07090d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div><span class="w">Copy<b>Congress</b></span></div>
  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="Search ticker, company, or person" autocomplete="off"></label>
  <div class="live"><span class="dot"></span><span id="upd">Loading…</span></div>
+ <button class="theme" id="theme" aria-label="Toggle light/dark mode"></button>
  <button class="help" data-g="welcome" aria-label="How CopyCongress works">?</button>
 </div></header>
 
@@ -191,6 +204,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
 
  <nav class="tabs" id="tabs">
   <button class="tab on" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
+  <button class="tab" data-v="most">🔥 Most bought<span class="c" id="c-most"></span></button>
   <button class="tab" data-v="double">⚡ Double signal<span class="c" id="c-double"></span></button>
   <button class="tab" data-v="congress">Congress &amp; Cabinet<span class="c" id="c-congress"></span></button>
   <button class="tab" data-v="house">House filings<span class="c" id="c-house"></span></button>
@@ -207,6 +221,12 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
 
 <div class="sbg" id="sbg"></div><div class="sheet" id="sheet"><div class="grab"></div><div id="shc"></div></div>
 <script>
+const SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+ MOON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+function setTheme(t){document.documentElement.dataset.theme=t;document.getElementById("theme").innerHTML=t==="light"?MOON:SUN;
+ document.querySelector('meta[name=theme-color]').content=t==="light"?"#e9ecf1":"#07090d";try{localStorage.setItem("cc_theme",t)}catch(e){}}
+let THEME="dark";try{THEME=localStorage.getItem("cc_theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){}
+setTheme(THEME);document.getElementById("theme").onclick=()=>{setTheme(document.documentElement.dataset.theme==="light"?"dark":"light");if($("#sheet").classList.contains("on"))document.querySelector("#shc [data-tv]")&&mountTV(true)};
 let cur=[];const $=s=>document.querySelector(s),D={},S={view:"insiders",dir:"",min:0,q:"",ticker:"",n:40};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>{v=+v||0;const a=Math.abs(v);return "$"+String(a>=1e9?(v/1e9).toFixed(1)+"B":a>=1e6?(v/1e6).toFixed(a>=1e7?0:1)+"M":a>=1e3?(v/1e3).toFixed(a>=1e5?0:1)+"K":v.toFixed(0)).replace(".0","")};
@@ -224,11 +244,24 @@ async function boot(){
  $("#c-insiders").textContent=D.insiders.length||"";$("#c-congress").textContent=D.congress.length||"";$("#c-house").textContent=D.house.length||"";
  hist(D.congress,"politician",x=>isBuy(x.type),x=>/sale|sell/i.test(x.type||""));
  hist(D.insiders,"owner",x=>x.direction==="buy",x=>x.direction==="sell");
- D.double=dbl();$("#c-double").textContent=D.double.length||"";
+ D.double=dbl();S.per=S.per??"ytd";$("#c-most").textContent=most().length||"";$("#c-double").textContent=D.double.length||"";
  kpis();chart();rank();tools();render();
 }
 const pkey=n=>{const w=String(n||"").toLowerCase().replace(/,.*$/,"").replace(/[^a-z\s-]/g,"").split(/\s+/).filter(x=>x.length>1&&!/^(jr|sr|ii|iii|iv|hon|dr|mr|mrs|ms)$/.test(x));return w.length?w[0]+" "+w[w.length-1]:""};
 const isBuy=t=>/purch|buy/i.test(t||""),okT=t=>t&&!/^(NONE|N\/A|NA|-)$/i.test(t);
+const PERS={30:"30 days",90:"90 days",ytd:"This year",0:"All"};
+function most(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
+ const mid=x=>((x.amount_min||0)+(x.amount_max||0))/2,m={};
+ D.congress.forEach(x=>{if(!okT(x.ticker)||(cut&&(x.trade_date||"")<cut))return;const o=m[x.ticker]??={ticker:x.ticker,asset:x.asset,buys:[],sells:[],who:new Set,D:0,R:0,E:0};
+  if(isBuy(x.type)){o.buys.push(x);if(!o.who.has(pkey(x.politician))){o.who.add(pkey(x.politician));o[isEx(x)?"E":/^D/i.test(x.party||"")?"D":/^R/i.test(x.party||"")?"R":"E"]++}}
+  else if(/sale|sell/i.test(x.type||""))o.sells.push(x)});
+ const ins={};D.insiders.forEach(x=>{if(x.direction==="buy"&&okT(x.ticker))(ins[x.ticker]??=new Set).add(x.owner)});
+ return Object.values(m).filter(o=>o.buys.length).map(o=>{const rs=o.buys.filter(b=>b.ret!=null);
+  const nm={};[...o.buys,...o.sells].forEach(b=>{const a=(b.asset||"").replace(/ \(options\)$/,"").trim();if(a&&a.length<70&&/^[A-Z0-9]/.test(a))nm[a]=(nm[a]||0)+1});
+  const best=Object.entries(nm).sort((a,b)=>b[1]-a[1]||a[0].length-b[0].length)[0];
+  return{...o,asset:best?best[0]:o.asset,n:o.who.size,est:o.buys.reduce((a,b)=>a+mid(b),0),lo:o.buys.reduce((a,b)=>a+(b.amount_min||0),0),hi:o.buys.reduce((a,b)=>a+(b.amount_max||0),0),
+   holders:new Set(o.buys.filter(b=>!b._sold).map(b=>pkey(b.politician))).size,ret:rs.length?rs.reduce((a,b)=>a+b.ret,0)/rs.length:null,ins:ins[o.ticker]?.size||0,
+   last:o.buys.reduce((a,b)=>b.trade_date>a?b.trade_date:a,"")}}).sort((a,b)=>b.n-a.n||b.buys.length-a.buys.length||b.est-a.est)}
 function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_date)(g[(who==="politician"?pkey(x[who]):x[who])+"|"+x.ticker]??=[]).push(x)});
  Object.values(g).forEach(a=>{a.sort((p,q)=>p.trade_date<q.trade_date?-1:1);
   a.forEach(x=>{if(!isB(x))return;const prior=a.filter(y=>isB(y)&&y.trade_date<x.trade_date),sold=a.find(y=>isS(y)&&y.trade_date>=x.trade_date);
@@ -266,7 +299,7 @@ function rank(){
  $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.insiders/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
   :'<div style="color:var(--dim);font-size:13px">No insider buys yet.</div>';
 }
-const TABDESC={insiders:"Executives, directors and big shareholders buying or selling their own company's stock, from SEC Form 4 filings. Insiders sell for many reasons, but they usually buy for one: they expect the price to rise.",
+const TABDESC={most:"Stocks bought by the most different members of Congress and Cabinet officials. Tap one to see who's holding it, how much, and how it's done since.",insiders:"Executives, directors and big shareholders buying or selling their own company's stock, from SEC Form 4 filings. Insiders sell for many reasons, but they usually buy for one: they expect the price to rise.",
  double:"Stocks bought recently by both corporate insiders and members of Congress or the Cabinet. Two independent groups with an information edge, betting the same way.",
  congress:"Stock trades disclosed by members of Congress (STOCK Act) and senior executive-branch officials (OGE 278-T). Amounts are reported as ranges. Tap a name for their scorecard.",
  house:"New trade reports filed by House members, linked to the original PDF. Individual trades from these appear in the Congress & Cabinet tab."};
@@ -322,9 +355,10 @@ function tools(){$("#desc").textContent=TABDESC[S.view]||"";fbar();
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
  if(v==="congress")f.push(["sep"],[1,"🏛️ Cabinet","ex"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
+ if(v==="most")f.push(...Object.entries(PERS).map(([k,l])=>[k,l,"per"]));
  if(v==="insiders")f.push([1,"🌙 After hours","ah"]);
  if(v==="insiders")f.push(["sep"],[1e5,"$100K+","min"],[1e6,"$1M+","min"],[1e7,"$10M+","min"]);
- $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${S[k]===val?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
+ $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${String(S[k])===String(val)?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
   +(S.ticker?`<span class="active-f">Ticker <b id="clr">${esc(S.ticker)} ✕</b></span>`:"");
 }
 function rows(){
@@ -332,6 +366,7 @@ function rows(){
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
  if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
  if(S.view==="congress")return fx(D.congress).filter(x=>(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
+ if(S.view==="most")return most().filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.asset,...x.buys.map(b=>b.politician)));
  if(S.view==="double")return D.double.filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.issuer,...x.mem,...x.ins));
  return fx(D.house).filter(x=>hit(x.name,x.district));
 }
@@ -340,13 +375,18 @@ function render(){
  $("#more").hidden=r.length<=S.n;
  if(!r.length){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
  cur=list;$("#feed").innerHTML=list.map((x,i)=>{const d=`data-i="${i}" style="animation-delay:${Math.min(i,15)*25}ms"`;
+  if(S.view==="most"){const tot=x.D+x.R+x.E||1;
+   return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker)}</b>${x.ins?'<span class="rep" data-g="double">⚡ insiders too</span>':""}<span>${nice((x.asset||"").replace(/ \(options\)$/,""))}</span></div>
+   <div class="person">${x.n} politician${x.n>1?"s":""}<br><span class="split"><i style="width:${x.D/tot*100}%;background:#5b8cff"></i><i style="width:${x.R/tot*100}%;background:#ff5c6c"></i><i style="width:${x.E/tot*100}%;background:var(--gold)"></i></span></div>
+   <div class="meta"><span class="pill n">🔥 #${i+1}</span><span>${x.buys.length} buys · ${x.holders} holding · last ${md(x.last)}</span></div>
+   <div class="amt"><span class="pill n">#${i+1}</span><b class="up">${money(x.lo)}–${money(x.hi)}</b><span>${x.ret!=null?`avg ${pct(x.ret)} since`:"est. bought"}</span></div></div>`}
   if(S.view==="double"){const nm=[...x.mem];
    return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker)}</b><span>${nice(x.issuer)}</span></div>
    <div class="person">${x.ins.size} insider${x.ins.size>1?"s":""} + ${x.mem.size} in Congress<br><small>${esc(nm.slice(0,2).join(", "))}${nm.length>2?" +"+(nm.length-2):""}</small></div>
    <div class="meta"><span class="pill n">⚡ Both buying</span><span>${x.it.length+x.ct.length} purchases</span></div>
    <div class="amt"><span class="pill n">⚡ Both</span><b class="up">${money(x.iv)}</b><span>insiders · +${money(x.cmin)}–${money(x.cmax)} Congress</span></div></div>`}
   if(S.view==="insiders"){const up=x.direction==="buy",c=up?"up":"down",p=`<span class="pill ${c}">${up?"▲ Buy":"▼ Sell"}</span>`;
-   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:#f5c26b;background:rgba(245,194,107,.12)">🌙 After hours</span>':""}<span>${nice(x.issuer)}</span></div>
+   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:var(--gold);background:rgba(245,194,107,.12)">🌙 After hours</span>':""}<span>${nice(x.issuer)}</span></div>
    <div class="person">${nice(x.owner)}<br><small>${nice(x.role)||"Insider"}</small></div>
    <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`Sold ${md(x.trade_date)} · ${ownTxt(x)||"filed "+ago(x.filed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.value)}</b><span>${(+x.shares).toLocaleString()} sh @ $${(+x.price).toFixed(2)}</span><br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">SEC filing</a></div></div>`}
@@ -357,7 +397,7 @@ function render(){
    <div class="meta">${p}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`${c==="down"?"Sold":"Traded"} ${md(x.trade_date)} · disclosed ${ago(x.disclosed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.amount_min)}–${money(x.amount_max)}</b><span>reported range</span>${x.url?`<br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">Filing</a>`:""}</div></div>`}
   const ini=(x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2);
-  return `<div class="row" ${d}><div class="av" style="background:var(--accbg);color:#c4cbff">${esc(ini)}</div><div class="who"><b>${esc(x.name)}</b><span>${esc(x.district)} · House${x.party?" · "+esc(PARTY(x)):""}</span></div>
+  return `<div class="row" ${d}><div class="av" style="background:var(--accbg);color:var(--acct)">${esc(ini)}</div><div class="who"><b>${esc(x.name)}</b><span>${esc(x.district)} · House${x.party?" · "+esc(PARTY(x)):""}</span></div>
    <div class="person">Periodic Transaction Report<br><small>STOCK Act</small></div><div class="meta"><span>Filed ${md(x.filed_date)} · ${ago(x.filed_date)}</span></div>
    <div class="amt"><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">View filing →</a></div></div>`}).join("");
 }
@@ -366,14 +406,14 @@ const days=(a,b)=>a&&b?Math.round((new Date(b)-new Date(a))/864e5):null;
 const act=(l,sub,href,pri,data)=>href?`<a class="act ${pri?"pri":""}" href="${esc(href)}" target="_blank" rel="noopener">${l}<span>${sub}</span></a>`:`<button class="act" ${data}>${l}<span>${sub}</span></button>`;
 const kv=a=>`<div class="kvs">${a.filter(x=>x[1]!=null&&x[1]!=="").map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("")}</div>`;
 const tvBox=t=>okT(t)?`<div class="tv" data-tv="${esc(t)}"><div class="ld">Loading chart…</div></div>`:"";
-function mountTV(){const el=document.querySelector("#shc [data-tv]");if(!el)return;
+function mountTV(re){const el=document.querySelector("#shc [data-tv]");if(!el)return;if(re)el.innerHTML="";const L=document.documentElement.dataset.theme==="light";
  const w=document.createElement("div");w.className="tradingview-widget-container";w.innerHTML='<div class="tradingview-widget-container__widget"></div>';
  const sc=document.createElement("script");sc.src="https://s3.tradingview.com/external-embedding/embed-widget-symbol-overview.js";sc.async=true;
- sc.textContent=JSON.stringify({symbols:[[el.dataset.tv+"|12M"]],chartOnly:false,width:"100%",height:330,locale:"en",colorTheme:"dark",autosize:false,
+ sc.textContent=JSON.stringify({symbols:[[el.dataset.tv+"|12M"]],chartOnly:false,width:"100%",height:330,locale:"en",colorTheme:L?"light":"dark",autosize:false,
   showVolume:false,showMA:false,hideDateRanges:false,hideMarketStatus:false,hideSymbolLogo:true,scalePosition:"right",scaleMode:"Normal",
   fontFamily:"Inter, system-ui, sans-serif",fontSize:"11",noTimeScale:false,valuesTracking:"1",changeMode:"price-and-percent",chartType:"area",
-  lineWidth:2,lineType:0,lineColor:"#22d39a",topColor:"rgba(34,211,154,0.28)",bottomColor:"rgba(34,211,154,0)",backgroundColor:"rgba(14,18,24,1)",
-  gridLineColor:"rgba(30,38,49,0.6)",widgetFontColor:"#8492a6",dateRanges:["1d|1","1m|30","3m|60","12m|1D","60m|1W","all|1M"]});
+  lineWidth:2,lineType:0,topColor:"rgba(34,211,154,0.28)",bottomColor:"rgba(34,211,154,0)",backgroundColor:L?"rgba(245,246,248,1)":"rgba(14,18,24,1)",
+  gridLineColor:L?"rgba(211,217,225,0.7)":"rgba(30,38,49,0.6)",widgetFontColor:L?"#5a6578":"#8492a6",lineColor:L?"#0c8f63":"#22d39a",dateRanges:["1d|1","1m|30","3m|60","12m|1D","60m|1W","all|1M"]});
  w.appendChild(sc);el.appendChild(w);setTimeout(()=>el.querySelector(".ld")?.remove(),2500)}
 function sheet(x){let h="";const v=S.view;
  if(v==="insiders"){const up=x.direction==="buy";
@@ -387,19 +427,33 @@ function sheet(x){let h="";const v=S.view;
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker||"—")}</h3><p>${nice(x.asset)}</p></div></div>
   <div class="shv"><b style="color:var(--${up?"up":"down"})">${money(x.amount_min)}–${money(x.amount_max)}</b><span class="pill ${up?"up":"down"}">${up?"▲ Buy":"▼ Sell"}</span></div>${tvBox(x.ticker)}
   ${x.ret!=null?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
-  ${x.oversees?.length?`<div class="flag" style="color:#ffb4c0;background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
-  ${x.pac_total?`<div class="flag" style="color:#a8f0d4;background:rgba(34,211,154,.08);border-color:rgba(34,211,154,.35)">💰 <span>Committees tied to <b>${nice(x.asset)}</b> gave <b>${money(x.pac_total)}</b> to ${esc(x.politician)}'s campaign across ${x.pac_n} contribution${x.pac_n>1?"s":""} since 2023.</span></div>`:""}
+  ${x.oversees?.length?`<div class="flag" style="color:var(--downt);background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
+  ${x.pac_total?`<div class="flag" style="color:var(--upt);background:rgba(34,211,154,.08);border-color:rgba(34,211,154,.35)">💰 <span>Committees tied to <b>${nice(x.asset)}</b> gave <b>${money(x.pac_total)}</b> to ${esc(x.politician)}'s campaign across ${x.pac_n} contribution${x.pac_n>1?"s":""} since 2023.</span></div>`:""}
   ${lag>45?`<div class="flag">⚠️ <span>Disclosed <b>${lag} days</b> after the trade, past the STOCK Act's 45-day deadline.</span></div>`:""}
   ${kv([[up?"Purchased":"Traded",md(x.trade_date)],["Disclosed",md(x.disclosed_date)+" · "+ago(x.disclosed_date)],...(up?[["Status",x._sold?(x._held?`Sold ${md(x._sold)} after ${x._held} days`:`Sold the same day (${md(x._sold)})`):`Likely still holding · ${x._held} days (no sale disclosed)`],["Bought before",x._prior?`Yes, ${x._prior}× (first ${md(x._first)})`:"First recorded buy"]]:[]),[isEx(x)?"Official":"Member",`<span class="pname" data-p="${esc(x.politician)}">${esc(x.politician)} ›</span>`],...(isEx(x)?[["Title",esc(x.title||"")],["Agency",esc(x.agency||"")]]:[["Party · Chamber",esc([x.party,x.chamber].filter(Boolean).join(" · "))]]),["Owner",esc(x.owner||"")],["Industry",nice(x.industry)],[isEx(x)?"":"Committees",isEx(x)?"":x.committees?.length?esc(x.committees.join(", ")):""],["Disclosure lag",lag!=null?lag+" days":""]])}
   <div class="acts">${act("Official disclosure","PDF ↗",x.url,1)}${x.pac_url?act("See the PAC contributions","FEC.gov ↗",x.pac_url):""}${act("News: "+esc(x.politician)+" + "+esc(x.ticker||"stock"),"Google News ↗",gnews(`"${x.politician}" ${x.asset||x.ticker||""}`))}
   ${okT(x.ticker)?act("All "+esc(x.ticker)+" trades","filter →","",0,`data-go="t" data-v="${esc(x.ticker)}"`):""}${act("All trades by "+esc(x.politician),"search →","",0,`data-go="q" data-v="${esc(x.politician)}"`)}</div>`}
+ else if(v==="most"){const mid=b=>((b.amount_min||0)+(b.amount_max||0))/2,P={};
+  [...x.buys,...x.sells].forEach(b=>{const k=pkey(b.politician),o=P[k]??={name:b.politician,f:b,buys:[],sells:[]};(isBuy(b.type)?o.buys:o.sells).push(b)});
+  const ppl=Object.values(P).filter(o=>o.buys.length).map(o=>{o.buys.sort((a,b)=>a.trade_date<b.trade_date?-1:1);o.lo=o.buys.reduce((a,b)=>a+(b.amount_min||0),0);o.hi=o.buys.reduce((a,b)=>a+(b.amount_max||0),0);
+   o.hold=o.buys.some(b=>!b._sold);o.ret=o.buys[0].ret;return o}).sort((a,b)=>b.hi-a.hi);
+  const sellers=Object.values(P).filter(o=>!o.buys.length&&o.sells.length);
+  const tag=o=>{const f=o.f,pt=(f.party||"")[0],pc=isEx(f)?"var(--gold)":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"var(--dim)";return `<span style="color:${pc};font-weight:600">${isEx(f)?"🏛️ "+esc((f.title||"").split(",")[0]):esc((pt||"?")+(f.state?"-"+f.state:""))}</span>`};
+  h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker)}</h3><p>${nice((x.asset||"").replace(/ \(options\)$/,""))}</p></div></div>${tvBox(x.ticker)}
+  ${kv([["Politicians buying",x.n],["Total buys",x.buys.length],["Est. amount bought",money(x.lo)+"–"+money(x.hi)],["Still holding",`${x.holders} of ${x.n}`],["Avg return since buys",x.ret!=null?`<span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:"—"],["Party split",`<span style="color:#5b8cff">${x.D} D</span> · <span style="color:#ff5c6c">${x.R} R</span>${x.E?` · <span style="color:var(--gold)">${x.E} Cab.</span>`:""}`],["Politician sales",x.sells.length],["Corporate insiders buying",x.ins?`⚡ ${x.ins}`:"0"]])}
+  <div class="sec">Who bought it <small>largest first · tap for scorecard</small></div>
+  <div class="hl">${ppl.map(o=>`<div class="hr" data-p="${esc(o.name)}"><b>${esc(o.name)}</b><b class="r">${money(o.lo)}–${money(o.hi)}</b>
+   <small>${tag(o)} · ${o.buys.length} buy${o.buys.length>1?"s":""} · first ${md(o.buys[0].trade_date)}${o.sells.length?` · ${o.sells.length} sale${o.sells.length>1?"s":""}`:""}</small>
+   <small class="r">${o.hold?'<span style="color:var(--up)">● holding</span>':"sold"}${o.ret!=null?` · <span style="color:var(--${o.ret>=0?"up":"down"})">${pct(o.ret)}</span>`:""}</small></div>`).join("")}</div>
+  ${sellers.length?`<div class="sec">Sold it <small>no buys in this period</small></div><div class="hl">${sellers.map(o=>`<div class="hr" data-p="${esc(o.name)}"><b>${esc(o.name)}</b><b class="r" style="color:var(--down)">${o.sells.length} sale${o.sells.length>1?"s":""}</b><small>${tag(o)}</small><small class="r">last ${md(o.sells.map(s=>s.trade_date).sort().pop())}</small></div>`).join("")}</div>`:""}
+  <div class="acts">${act("All trades in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}"`)}${x.ins?act("Insider buys in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="insiders" data-v="${esc(x.ticker)}"`):""}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.ticker}" stock ${(x.asset||"").split(" ")[0]}`))}</div>`}
  else if(v==="double"){
   h=`<div class="shh">${av(x.ticker)}<div><h3>${esc(x.ticker)}</h3><p>${nice(x.issuer)}</p></div></div>
   ${tvBox(x.ticker)}<div class="flag">⚡ <span>Bought by <b>${x.ins.size} corporate insider${x.ins.size>1?"s":""}</b> and <b>${x.mem.size} member${x.mem.size>1?"s":""} of Congress</b> in recent filings.</span></div>
   <div class="names"><b>Insiders:</b> ${[...x.ins].map(nice).join(", ")}<br><b>Congress:</b> ${[...x.mem].map(esc).join(", ")}</div>
   ${kv([["Insider buying",money(x.iv)],["Congress buying",money(x.cmin)+"–"+money(x.cmax)]])}
   <div class="acts">${act("Insider trades in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="insiders" data-v="${esc(x.ticker)}"`)}${act("Congress trades in "+esc(x.ticker),"view →","",0,`data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}"`)}${act("News about "+esc(x.ticker),"Google News ↗",gnews(`"${x.issuer}" stock`))}</div>`}
- else{h=`<div class="shh"><div class="av" style="background:var(--accbg);color:#c4cbff">${esc((x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2))}</div><div><h3>${esc(x.name)}</h3><p>${esc(x.district)} · House</p></div></div>
+ else{h=`<div class="shh"><div class="av" style="background:var(--accbg);color:var(--acct)">${esc((x.name||"?").split(" ").map(w=>w[0]).join("").slice(0,2))}</div><div><h3>${esc(x.name)}</h3><p>${esc(x.district)} · House</p></div></div>
   ${kv([["Report","Periodic Transaction Report"],["Filed",md(x.filed_date)+" · "+ago(x.filed_date)]])}
   <div class="acts">${act("Open the filing","PDF ↗",x.url,1)}${act("Their trades on CopyCongress","view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(x.name.split(" ").slice(-1)[0])}"`)}${act("News: "+esc(x.name)+" stock trades","Google News ↗",gnews(`"${x.name}" stock trades`))}</div>`}
  $("#shc").innerHTML=h;mountTV();$("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0}
@@ -463,7 +517,8 @@ document.addEventListener("click",e=>{
  if(e.target.closest("a"))return;
  const pn=e.target.closest("[data-p]");if(pn){e.preventDefault();member(pn.dataset.p);return}
  const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:(Object.keys(F).forEach(k=>F[k]=""),tab.dataset.v),dir:"",min:0,reg:0,pac:0,ex:0,ah:0,ticker:"",n:40});tools();render();return}
- const ch=e.target.closest(".chip");if(ch){const k=ch.dataset.k,nm=["min","reg","pac","ex","ah"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=40;tools();render();return}
+ const ch=e.target.closest(".chip");if(ch){if(ch.dataset.k==="per"){S.per=ch.dataset.val==="ytd"?"ytd":+ch.dataset.val;S.n=40;tools();render();return}
+ const k=ch.dataset.k,nm=["min","reg","pac","ex","ah"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=40;tools();render();return}
  if(e.target.id==="clr"){S.ticker="";tools();render();return}
  if(e.target.closest(".sheet"))return;
  const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
