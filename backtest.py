@@ -19,7 +19,8 @@ for doc, filed, url in docs:
         trades.append(dict(tk=m.group("tk"), at=m.group("at"), type=m.group("type")[0].upper(),
                            td=dt.datetime.strptime(m.group("td"), "%m/%d/%Y").date().isoformat(), filed=filed,
                            mid=(lo + hi) / 2, rng=f"${lo:,.0f}-${hi:,.0f}", asset=m.group("asset").strip()[-60:]))
-print(f"{len(docs)} filings, {len(trades)} transactions")
+trades = [t for t in trades if t["td"].startswith(year)]
+print(f"{len(docs)} filings, {len(trades)} transactions dated {year}")
 for t in trades: print(" ", t["td"], t["type"], t["tk"], t["at"], t["rng"], "filed", t["filed"], "|", t["asset"])
 
 px = {}
@@ -39,7 +40,7 @@ def run(entry_key):
     for b in buys:
         w = stake * b["mid"] / tot
         e, ed = close(b["tk"], b[entry_key]); se, _ = close("SPY", b[entry_key])
-        sale = next((s for s in trades if s["type"] == "S" and s["tk"] == b["tk"] and s[entry_key] >= b[entry_key]), None)
+        sale = next((s for s in trades if s["type"] == "S" and s["tk"] == b["tk"] and s["td"] >= b["td"]), None)
         if sale: x, xd = close(b["tk"], sale[entry_key]); sx, _ = close("SPY", sale[entry_key])
         else: x, xd, sx = last(b["tk"]), "today", last("SPY")
         if not e or not x: lines.append(f"  {b['tk']}: no price data, kept as cash"); val += w; spy += w; continue
