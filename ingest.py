@@ -358,8 +358,9 @@ def series(t):
 def ingest_prices():
     c = db()
     need = {}
-    for t, d in c.execute("SELECT ticker, trade_date FROM congress_trades WHERE ticker IS NOT NULL AND trade_date IS NOT NULL"):
+    for t, d, dd in c.execute("SELECT ticker, trade_date, disclosed_date FROM congress_trades WHERE ticker IS NOT NULL AND trade_date IS NOT NULL"):
         need.setdefault(t, set()).add(d)
+        if dd: need[t].add(dd)
     need.setdefault("SPY", set()).update(d for s_ in need.values() for d in s_)
     ok = 0
     os.makedirs("docs/data/px", exist_ok=True)
@@ -452,6 +453,9 @@ def export(out="docs/data", keep_days=90):
                 a, b = P.get((r["ticker"], r["trade_date"])), P.get((r["ticker"], "latest"))
                 sa, sb = P.get(("SPY", r["trade_date"])), P.get(("SPY", "latest"))
                 if a and b: r["ret"] = round(b / a - 1, 4)
+                da, sda = P.get((r["ticker"], r.get("disclosed_date"))), P.get(("SPY", r.get("disclosed_date")))
+                if da and b: r["ret_d"] = round(b / da - 1, 4)
+                if sda and sb: r["spy_d"] = round(sb / sda - 1, 4)
                 if sa and sb: r["spy_ret"] = round(sb / sa - 1, 4)
                 if (r["politician"], r["ticker"]) in pac:
                     r["pac_total"], r["pac_n"], r["pac_url"] = pac[(r["politician"], r["ticker"])]

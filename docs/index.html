@@ -153,6 +153,10 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .hr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
 .hr b{font:600 14px Inter;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hr small{font-size:11.5px;color:var(--mute)}.hr .r{text-align:right}
 .sec{font:700 14px "Space Grotesk",Inter,sans-serif;margin:16px 0 4px;display:flex;justify-content:space-between}.sec small{font:500 12px Inter;color:var(--dim)}
+.btab{width:100%;border-collapse:collapse;font-size:13px}.btab th{font:500 11px Inter;color:var(--dim);text-align:right;padding:6px 6px;border-bottom:1px solid var(--line)}
+.btab th:first-child,.btab td:first-child{text-align:left}.btab td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+.btab tr:last-child td{border-bottom:0}.btab tr.best td{background:var(--upbg)}.btab tr.best td:first-child{border-radius:8px 0 0 8px}.btab tr.best td:last-child{border-radius:0 8px 8px 0}
+.bar2{display:inline-block;height:6px;border-radius:9px;vertical-align:middle;margin-left:6px}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
@@ -205,6 +209,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  <nav class="tabs" id="tabs">
   <button class="tab on" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
   <button class="tab" data-v="most">🔥 Most bought<span class="c" id="c-most"></span></button>
+  <button class="tab" data-v="speed">⏱️ Speed</button>
   <button class="tab" data-v="double">⚡ Double signal<span class="c" id="c-double"></span></button>
   <button class="tab" data-v="congress">Congress &amp; Cabinet<span class="c" id="c-congress"></span></button>
   <button class="tab" data-v="house">House filings<span class="c" id="c-house"></span></button>
@@ -244,11 +249,22 @@ async function boot(){
  $("#c-insiders").textContent=D.insiders.length||"";$("#c-congress").textContent=D.congress.length||"";$("#c-house").textContent=D.house.length||"";
  hist(D.congress,"politician",x=>isBuy(x.type),x=>/sale|sell/i.test(x.type||""));
  hist(D.insiders,"owner",x=>x.direction==="buy",x=>x.direction==="sell");
- D.double=dbl();S.per=S.per??"ytd";$("#c-most").textContent=most().length||"";$("#c-double").textContent=D.double.length||"";
+ lagMap();D.double=dbl();S.per=S.per??"ytd";$("#c-most").textContent=most().length||"";$("#c-double").textContent=D.double.length||"";
  kpis();chart();rank();tools();render();
 }
 const pkey=n=>{const w=String(n||"").toLowerCase().replace(/,.*$/,"").replace(/[^a-z\s-]/g,"").split(/\s+/).filter(x=>x.length>1&&!/^(jr|sr|ii|iii|iv|hon|dr|mr|mrs|ms)$/.test(x));return w.length?w[0]+" "+w[w.length-1]:""};
 const isBuy=t=>/purch|buy/i.test(t||""),okT=t=>t&&!/^(NONE|N\/A|NA|-)$/i.test(t);
+const lagOf=x=>days(x.trade_date,x.disclosed_date),med=a=>{if(!a.length)return null;const b=[...a].sort((p,q)=>p-q),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+const exD=x=>x.ret_d!=null&&x.spy_d!=null?x.ret_d-x.spy_d:null;let LAG={};
+function lagMap(){const m={};D.congress.forEach(x=>{const l=lagOf(x);if(l!=null&&l>=0)(m[pkey(x.politician)]??=[]).push(l)});LAG={};for(const k in m)LAG[k]=med(m[k])}
+const speedTag=l=>l==null?"":l<=7?`<span style="color:var(--up)">⚡ ~${Math.round(l)}d to report</span>`:l>45?`<span style="color:var(--down)">🐢 ~${Math.round(l)}d to report</span>`:`<span>⏱️ ~${Math.round(l)}d to report</span>`;
+function speedData(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
+ const B=D.congress.filter(x=>isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0&&(!cut||x.disclosed_date>=cut));
+ const bk=[[0,7,"≤ 7 days"],[8,14,"8–14 days"],[15,30,"15–30 days"],[31,45,"31–45 days"],[46,1e9,"45+ (late)"]].map(([lo,hi,l])=>{const r=B.filter(x=>lagOf(x)>=lo&&lagOf(x)<=hi);
+  return{l,n:r.length,ex:r.length?r.reduce((a,x)=>a+exD(x),0)/r.length:null,beat:r.length?r.filter(x=>exD(x)>0).length/r.length:null,mx:med(r.map(exD))}});
+ const P={};B.forEach(x=>{(P[pkey(x.politician)]??={name:x.politician,f:x,b:[]}).b.push(x)});
+ const ppl=Object.values(P).filter(o=>o.b.length>=3).map(o=>({...o,lag:med(o.b.map(lagOf)),ex:o.b.reduce((a,x)=>a+exD(x),0)/o.b.length,beat:o.b.filter(x=>exD(x)>0).length}));
+ return{B,bk,ppl}}
 const PERS={30:"30 days",90:"90 days",ytd:"This year",0:"All"};
 function most(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
  const mid=x=>((x.amount_min||0)+(x.amount_max||0))/2,m={};
@@ -301,7 +317,7 @@ function rank(){
  $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.insiders/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
   :'<div style="color:var(--dim);font-size:13px">No insider buys yet.</div>';
 }
-const TABDESC={most:"Stocks bought by the most different members of Congress and Cabinet officials. Tap one to see who's holding it, how much, and how it's done since.",insiders:"Executives, directors and big shareholders buying or selling their own company's stock, from SEC Form 4 filings. Insiders sell for many reasons, but they usually buy for one: they expect the price to rise.",
+const TABDESC={speed:"Does reporting fast mean better trades? Returns are measured from the day each buy was disclosed (when you could actually copy it) versus the S&P 500 over the same time.",most:"Stocks bought by the most different members of Congress and Cabinet officials. Tap one to see who's holding it, how much, and how it's done since.",insiders:"Executives, directors and big shareholders buying or selling their own company's stock, from SEC Form 4 filings. Insiders sell for many reasons, but they usually buy for one: they expect the price to rise.",
  double:"Stocks bought recently by both corporate insiders and members of Congress or the Cabinet. Two independent groups with an information edge, betting the same way.",
  congress:"Stock trades disclosed by members of Congress (STOCK Act) and senior executive-branch officials (OGE 278-T). Amounts are reported as ranges. Tap a name for their scorecard.",
  house:"New trade reports filed by House members, linked to the original PDF. Individual trades from these appear in the Congress & Cabinet tab."};
@@ -317,6 +333,7 @@ const G={
  double:["⚡ Double signal",`<p class="desc">A stock that both company insiders <b>and</b> members of Congress or the Cabinet bought in recent filings. Each group has its own information edge; when both are buying, it's worth a closer look.</p>`],
  flow:["Daily insider flow",`<p class="desc">Total dollars of insider buying (green, up) and selling (red, down) for each filing day. Selling is normal: insiders sell for taxes, diversification or big purchases. Spikes in <b>buying</b> are the rarer, more meaningful signal.</p>`],
  conviction:["Conviction buys",`<p class="desc">Stocks ranked by how many <b>different</b> insiders bought them recently. One executive buying could be anything; several buying at once is called a "cluster buy" and has historically been one of the stronger insider signals. Tap a row to see the trades.</p>`],
+ speed:["Report speed vs. results",`<p class="desc">Lawmakers have up to 45 days to disclose a trade. The faster they report, the sooner you can copy it.</p><p class="desc">This compares buys by how quickly they were disclosed, measuring each one from its <b>disclosure date</b> (the earliest a copier could act) to today, minus what the S&amp;P 500 did over the same stretch. <b>Beat S&amp;P</b> is the share of buys that outperformed.</p><p class="desc">"Most copyable" ranks people who typically report within about two weeks by how their buys did after disclosure. Past results don't predict future ones.</p>`],
  all:["What every badge means",`<div class="gl">
   <div><b>▲ Buy / ▼ Sell:</b> the direction of the trade.</div>
   <div><b>● still holding:</b> no sale of this stock has been disclosed since the purchase. For insiders it comes straight from the filing's "shares owned after" number.</div>
@@ -327,6 +344,7 @@ const G={
   <div><b>⚡ Double signal:</b> both corporate insiders and politicians bought it.</div>
   <div><b>🏛️ Cabinet:</b> a senior executive-branch official, not a member of Congress.</div>
   <div><b>🌙 After hours:</b> filed after 4pm ET. With 23/5 trading, you can still act in the overnight session (9pm–4am ET).</div>
+  <div><b>⚡ ~4d / 🐢 ~60d to report:</b> how long this person typically takes to disclose a trade.</div>
   <div><b>📉 dodged / 📈 missed:</b> how the stock moved after a politician sold. "Dodged −15%" means it fell after they got out; "missed +20%" means it rose without them.</div>
   <div><b>Gold edge:</b> an insider trade worth $1M or more.</div>
   <div><b>Party tags:</b> blue = Democrat, red = Republican.</div>
@@ -342,7 +360,7 @@ function fbar(){const v=S.view;if(v!=="congress"&&v!=="house"){$("#fbar").innerH
  if(v==="congress")h+=sel("chamber","House + Senate",[["House","House"],["Senate","Senate"],["Executive","Executive branch"]])
   +sel("amt","Any amount",[["15000","$15K+"],["50000","$50K+"],["250000","$250K+"],["1000000","$1M+"]])
   +sel("owner","Any owner",[["self","Themselves"],["spouse","Spouse"],["joint","Joint"],["child","Child"]])
-  +sel("flag","Any status",[["holding","● Still holding"],["repeat","🔁 Repeat buys"],["late","⚠️ Late filings"],["beat","📈 Beating S&P"],["lose","📉 Losing money"]]);
+  +sel("flag","Any status",[["holding","● Still holding"],["repeat","🔁 Repeat buys"],["late","⚠️ Late filings"],["fast","⚡ Fast filers (~7d)"],["beat","📈 Beating S&P"],["lose","📉 Losing money"]]);
  h+=sel("period","Any time",[["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"],["365","Last year"]]);
  if(v==="congress")h+=sel("sort","Newest disclosed",[["trade","Newest trade"],["size","Largest amount"],["best","Best return"],["worst","Worst return"],["lag","Slowest to disclose"]]);
  if(Object.values(F).some(Boolean))h+=`<button class="reset" id="freset">Reset</button>`;
@@ -350,7 +368,7 @@ function fbar(){const v=S.view;if(v!=="congress"&&v!=="house"){$("#fbar").innerH
 function fx(arr){const v=S.view,cut=F.period?Date.now()-F.period*864e5:0;
  let r=arr.filter(x=>(!F.party||PARTY(x)===F.party)&&(!F.state||x.state===F.state)&&(!cut||new Date((v==="house"?x.filed_date:x.disclosed_date)||0)>=cut));
  if(v==="congress"){r=r.filter(x=>(!F.chamber||x.chamber===F.chamber)&&(!F.amt||(x.amount_max||0)>=+F.amt)&&(!F.owner||(x.owner||"self").toLowerCase().includes(F.owner)||(F.owner==="child"&&/dep/i.test(x.owner||"")))
-  &&(!F.flag||({holding:isBuy(x.type)&&!x._sold,repeat:x._prior>0,late:days(x.trade_date,x.disclosed_date)>45,beat:x.ret!=null&&x.ret>(x.spy_ret??0),lose:x.ret!=null&&x.ret<0})[F.flag]));
+  &&(!F.flag||({holding:isBuy(x.type)&&!x._sold,repeat:x._prior>0,late:days(x.trade_date,x.disclosed_date)>45,fast:(LAG[pkey(x.politician)]??99)<=7,beat:x.ret!=null&&x.ret>(x.spy_ret??0),lose:x.ret!=null&&x.ret<0})[F.flag]));
   const k={trade:x=>x.trade_date||"",size:x=>x.amount_max||0,best:x=>x.ret??-9,worst:x=>-(x.ret??9),lag:x=>days(x.trade_date,x.disclosed_date)??-1}[F.sort];
   if(k)r=[...r].sort((a,b)=>k(a)<k(b)?1:k(a)>k(b)?-1:0)}
  return r}
@@ -358,7 +376,8 @@ function tools(){$("#desc").textContent=TABDESC[S.view]||"";fbar();
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
  if(v==="congress")f.push(["sep"],[1,"🏛️ Cabinet","ex"],[1,"⚖️ Regulates","reg"],[1,"💰 PAC money","pac"]);
- if(v==="most")f.push(...Object.entries(PERS).map(([k,l])=>[k,l,"per"]));
+ if(v==="most"||v==="speed")f.push(...Object.entries(PERS).map(([k,l])=>[k,l,"per"]));
+ if(v==="speed")f.push(["sep"],["copy","🎯 Most copyable","ssort"],["fast","⚡ Fastest","ssort"],["slow","🐢 Slowest","ssort"]);
  if(v==="insiders")f.push([1,"🌙 After hours","ah"]);
  if(v==="insiders")f.push(["sep"],[1e5,"$100K+","min"],[1e6,"$1M+","min"],[1e7,"$10M+","min"]);
  $("#tools").innerHTML=f.map(([val,l,k,c])=>val==="sep"?'<span class="sep"></span>':`<button class="chip ${c||""} ${String(S[k])===String(val)?"on":""}" data-k="${k}" data-val="${val}">${l}</button>`).join("")
@@ -369,15 +388,29 @@ function rows(){
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
  if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
  if(S.view==="congress")return fx(D.congress).filter(x=>(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
+ if(S.view==="speed"){const {ppl}=speedData(),so=S.ssort||"copy";let r=ppl.filter(o=>hit(o.name));
+  if(so==="copy")r=r.filter(o=>o.lag<=14).sort((a,b)=>b.ex-a.ex);else if(so==="fast")r.sort((a,b)=>a.lag-b.lag||b.ex-a.ex);else r.sort((a,b)=>b.lag-a.lag);return r}
  if(S.view==="most")return most().filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.asset,...x.buys.map(b=>b.politician)));
  if(S.view==="double")return D.double.filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.issuer,...x.mem,...x.ins));
  return fx(D.house).filter(x=>hit(x.name,x.district));
 }
 function render(){
- const r=rows(),list=r.slice(0,S.n);$("#count").textContent=r.length?`${r.length.toLocaleString()} result${r.length>1?"s":""}`:"";
+ const r=rows(),list=r.slice(0,S.n);$("#count").textContent=r.length?`${r.length.toLocaleString()} ${S.view==="speed"?"people":"result"+(r.length>1?"s":"")}`:"";
  $("#more").hidden=r.length<=S.n;
- if(!r.length){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
- cur=list;$("#feed").innerHTML=list.map((x,i)=>{const d=`data-i="${i}" style="animation-delay:${Math.min(i,15)*25}ms"`;
+ if(!r.length&&S.view!=="speed"){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
+ let pre="";if(S.view==="speed"){const {bk,B}=speedData(),best=bk.reduce((a,b)=>b.n>=20&&(a==null||b.ex>a.ex)?b:a,null),mxa=Math.max(...bk.map(b=>Math.abs(b.ex||0)),.01);
+  pre=`<div class="card" style="margin-bottom:12px"><h2><span>Report speed vs. results<span class="i" data-g="speed">i</span></span><small>${B.length} priced buys</small></h2>
+  <table class="btab"><tr><th>Reported within</th><th>Buys</th><th>vs S&amp;P after disclosure</th><th>Beat S&amp;P</th></tr>
+  ${bk.map(b=>`<tr class="${b===best?"best":""}"><td>${b.l}${b===best?" 🏆":""}</td><td>${b.n}</td><td style="color:var(--${(b.ex??0)>=0?"up":"down"})">${b.ex==null?"—":pct(b.ex)}<span class="bar2" style="width:${Math.abs(b.ex||0)/mxa*40}px;background:var(--${(b.ex??0)>=0?"up":"down"})"></span></td><td>${b.beat==null?"—":Math.round(b.beat*100)+"%"}</td></tr>`).join("")}</table>
+  <p class="desc" style="font-size:11.5px">Average excess return vs. the S&amp;P 500 from each buy's disclosure date to today. Small groups swing more; check the buy counts.</p></div>
+  <div class="sec" style="margin:4px 2px 8px">${{copy:"🎯 Most copyable: report within ~2 weeks, ranked by results",fast:"⚡ Fastest reporters",slow:"🐢 Slowest reporters"}[S.ssort||"copy"]} <small>3+ priced buys</small></div>`}
+ cur=list;$("#feed").innerHTML=pre+list.map((x,i)=>{
+  if(S.view==="speed"){const f=x.f,pt=(f.party||"")[0],pc=isEx(f)?"var(--gold)":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"var(--dim)",nw=x.name.replace(/,.*$/,"").split(" ").filter(w=>/^[A-Z][a-z]/.test(w)),ini=(nw[0]?.[0]||"")+(nw.length>1?nw[nw.length-1][0]:"");
+   return `<div class="row" data-i="${i}" data-p="${esc(x.name)}" style="animation-delay:${Math.min(i,15)*25}ms"><div class="av" style="background:${pc}22;color:${pc}">${esc(ini)}</div>
+   <div class="who"><b>${esc(x.name)}</b><span>${isEx(f)?"🏛️ "+esc((f.title||"").split(",")[0]):esc((f.party||"")+(f.state?" · "+f.state:""))}</span></div>
+   <div class="person">${x.b.length} priced buys<br><small>beat S&amp;P ${x.beat} of ${x.b.length}</small></div>
+   <div class="meta">${speedTag(x.lag)}</div>
+   <div class="amt"><b style="color:var(--${x.ex>=0?"up":"down"})">${pct(x.ex)}</b><span>vs S&amp;P after disclosure</span></div></div>`}const d=`data-i="${i}" style="animation-delay:${Math.min(i,15)*25}ms"`;
   if(S.view==="most"){const tot=x.D+x.R+x.E||1;
    return `<div class="row" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker)}</b>${x.ins?'<span class="rep" data-g="double">⚡ insiders too</span>':""}<span>${nice((x.asset||"").replace(/ \(options\)$/,""))}</span></div>
    <div class="person">${x.n} politician${x.n>1?"s":""}<br><span class="split"><i style="width:${x.D/tot*100}%;background:#5b8cff"></i><i style="width:${x.R/tot*100}%;background:#ff5c6c"></i><i style="width:${x.E/tot*100}%;background:var(--gold)"></i></span></div>
@@ -493,6 +526,7 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
    return `<div class="sec">Exit timing <small>${Sl.length} priced sale${Sl.length>1?"s":""}</small></div>
    ${Sl.length>=3?`<div class="flag" style="${good/Sl.length>=.6?"":"color:var(--mute);background:var(--panel2);border-color:var(--line)"}">${good/Sl.length>=.6?"🎯":"⏱️"} <span><b>${good} of ${Sl.length}</b> sales were followed by the stock trailing the S&amp;P 500. On average the stock moved <b>${pct(avg)}</b> after they sold.</span></div>`
    :`<div class="names">Average move after selling: <b>${pct(avg)}</b>. Needs 3+ priced sales for a timing score.</div>`}`})()}
+ ${kv([["Typical report time",LAG[K]!=null?speedTag(LAG[K]):"—"],["Copy return after disclosure",(()=>{const b=T.filter(x=>isBuy(x.type)&&exD(x)!=null);return b.length?`<span style="color:var(--${b.reduce((a,x)=>a+exD(x),0)>=0?"up":"down"})">${pct(b.reduce((a,x)=>a+exD(x),0)/b.length)}</span> vs S&amp;P`:"—"})()]])}
  ${kv([["Disclosed trades",T.length],["Priced buys",B.length],["Buys beating S&P",B.length?`${wins} of ${B.length}`:"—"],["Est. volume",money(vol)],["⚖️ Oversight trades",flags],["💰 PAC-linked trades",pac],["⚠️ Late disclosures",late]])}
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
@@ -537,7 +571,8 @@ document.addEventListener("click",e=>{
  if(e.target.closest("a"))return;
  const pn=e.target.closest("[data-p]");if(pn){e.preventDefault();member(pn.dataset.p);return}
  const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:(Object.keys(F).forEach(k=>F[k]=""),tab.dataset.v),dir:"",min:0,reg:0,pac:0,ex:0,ah:0,ticker:"",n:40});tools();render();return}
- const ch=e.target.closest(".chip");if(ch){if(ch.dataset.k==="per"){S.per=ch.dataset.val==="ytd"?"ytd":+ch.dataset.val;S.n=40;tools();render();return}
+ const ch=e.target.closest(".chip");if(ch){if(ch.dataset.k==="ssort"){S.ssort=ch.dataset.val;tools();render();return}
+ if(ch.dataset.k==="per"){S.per=ch.dataset.val==="ytd"?"ytd":+ch.dataset.val;S.n=40;tools();render();return}
  const k=ch.dataset.k,nm=["min","reg","pac","ex","ah"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=40;tools();render();return}
  if(e.target.id==="clr"){S.ticker="";tools();render();return}
  if(e.target.closest(".sheet"))return;
