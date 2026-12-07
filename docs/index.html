@@ -521,9 +521,9 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
   <div style="border-color:${spy!=null&&ror>=spy?"rgba(34,211,154,.5)":"rgba(255,92,122,.5)"}"><small>${spy!=null&&ror>=spy?"Beat the market by":"Trailed the market by"}</small><b style="font:700 20px 'Space Grotesk',Inter,sans-serif;color:var(--${spy!=null&&ror>=spy?"up":"down"})">${spy!=null?Math.abs((ror-spy)*100).toFixed(1)+" pts":"—"}</b></div></div>
  <div style="font-size:12px;color:var(--dim)">Average return on their disclosed buys from each purchase date to today, weighted by size.</div>`}
  <div class="calc" id="calc" data-k="${esc(K)}"><h4>💵 If you'd copied ${esc(name.split(" ")[0])}</h4>
-  <div class="tools" style="margin:0 0 10px">${[["first","Since first buy"],["ytd","This year"],["90","90 days"],["30","30 days"]].map(([k,l])=>`<button class="chip ${CALC.preset===k?"on":""}" data-cp="${k}">${l}</button>`).join("")}</div>
+  <div class="tools" style="margin:0 0 10px">${[["first","Since first buy"],["latest","Since latest buy"],["ytd","This year"],["90","90 days"],["30","30 days"]].map(([k,l])=>`<button class="chip ${CALC.preset===k?"on":""}" data-cp="${k}">${l}</button>`).join("")}</div>
   <div class="crow"><label>Invest ($)<input id="camt" type="number" inputmode="decimal" min="1" value="${CALC.amt}"></label>
-   <label>Copy from<input id="cfrom" type="date" value="${CALC.preset==="first"?(T.filter(x=>isBuy(x.type)&&x.disclosed_date).map(x=>x.disclosed_date).sort()[0]||CALC.from):CALC.from}"></label><label>Sell on<input id="csell" type="date" value="${CALC.sell}"></label></div>
+   <label>Copy from<input id="cfrom" type="date" value="${(()=>{const ds=T.filter(x=>isBuy(x.type)&&x.disclosed_date).map(x=>x.disclosed_date).sort();return CALC.preset==="first"?ds[0]||CALC.from:CALC.preset==="latest"?ds[ds.length-1]||CALC.from:CALC.from})()}"></label><label>Sell on<input id="csell" type="date" value="${CALC.sell}"></label></div>
   <div class="seg"><button data-cm="disclosed_date" class="${CALC.mode==="disclosed_date"?"on":""}">Buy when disclosed</button><button data-cm="trade_date" class="${CALC.mode==="trade_date"?"on":""}">Buy on their trade date</button></div>
   <label class="chk"><input type="checkbox" id="cfollow" ${CALC.follow?"checked":""}> Sell when they disclose a sale</label>
   <div id="cout" class="cvs">Calculating…</div></div>
@@ -551,7 +551,7 @@ const loadPx=t=>PX[t]??=fetch("data/px/"+encodeURIComponent(t)+".json").then(r=>
  return{d:j.d.map(o=>new Date(b.getTime()+o*864e5).toISOString().slice(0,10)),c:j.c}}).catch(()=>null);
 const pxAt=(p,d,after)=>{if(!p)return null;let lo=0,hi=p.d.length-1,i=-1;while(lo<=hi){const m=(lo+hi)>>1;if(p.d[m]<=d){i=m;lo=m+1}else hi=m-1}
  if(after&&(i<0||p.d[i]<d))i++;return i>=0&&i<p.d.length?{d:p.d[i],c:p.c[i]}:null};
-async function calc(){const box=$("#calc");if(!box)return;if(CALC.preset==="first")CALC.from=$("#cfrom").value;const out=$("#cout"),K=box.dataset.k,M=CALC.mode,amt=Math.max(1,+CALC.amt||0);
+async function calc(){const box=$("#calc");if(!box)return;if(CALC.preset==="first"||CALC.preset==="latest")CALC.from=$("#cfrom").value;const out=$("#cout"),K=box.dataset.k,M=CALC.mode,amt=Math.max(1,+CALC.amt||0);
  const T=D.congress.filter(x=>pkey(x.politician)===K&&okT(x.ticker)),mid=x=>((x.amount_min||0)+(x.amount_max||0))/2;
  const B=T.filter(x=>isBuy(x.type)&&x[M]&&x[M]>=CALC.from&&x[M]<=CALC.sell);
  if(!B.length){out.innerHTML=`No disclosed buys between ${md(CALC.from)} and ${md(CALC.sell)}. Try an earlier "Copy from" date.`;return}
@@ -574,7 +574,7 @@ document.addEventListener("input",e=>{const id=e.target.id;if(id==="cfrom"){CALC
 document.addEventListener("change",e=>{if(e.target.id==="cfollow"){CALC.follow=e.target.checked;calc()}});
 document.addEventListener("click",e=>{const cp=e.target.closest("[data-cp]");if(cp){const k=cp.dataset.cp;CALC.preset=k;
   const B=$("#calc")&&D.congress.filter(x=>pkey(x.politician)===$("#calc").dataset.k&&isBuy(x.type)&&x.disclosed_date);
-  CALC.from=k==="first"?(B.map(x=>x.disclosed_date).sort()[0]||CALC.from):k==="ytd"?today.slice(0,4)+"-01-01":new Date(Date.now()-k*864e5).toISOString().slice(0,10);
+  const ds=B.map(x=>x.disclosed_date).sort();CALC.from=k==="first"?(ds[0]||CALC.from):k==="latest"?(ds[ds.length-1]||CALC.from):k==="ytd"?today.slice(0,4)+"-01-01":new Date(Date.now()-k*864e5).toISOString().slice(0,10);
   $("#cfrom").value=CALC.from;document.querySelectorAll("[data-cp]").forEach(x=>x.classList.toggle("on",x===cp));calc();return}
  const tm=e.target.closest("[data-tm]");if(tm){CALC.tmode=tm.dataset.tm;document.querySelectorAll("[data-tm]").forEach(x=>x.classList.toggle("on",x===tm));tcalc();return}
  const b=e.target.closest("[data-cm]");if(!b)return;CALC.mode=b.dataset.cm;document.querySelectorAll("[data-cm]").forEach(x=>x.classList.toggle("on",x===b));calc()});
