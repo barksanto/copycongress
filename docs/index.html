@@ -182,6 +182,11 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .trk{position:relative;height:10px;margin-top:8px;background:transparent}.trk:before{content:"";position:absolute;left:0;right:0;top:4px;height:2px;background:var(--line);border-radius:2px}
 .trk i{position:absolute;top:3px;height:4px;border-radius:4px}.trk u,.trk s{position:absolute;top:0;width:10px;height:10px;border-radius:50%;margin-left:-5px;text-decoration:none}
 .trk u{background:var(--acc)}.trk s{background:var(--up);border-radius:2px;transform:rotate(45deg) scale(.85)}
+.trk2{position:relative;height:34px;margin-top:8px}.trk2:before{content:"";position:absolute;left:0;right:0;bottom:6px;height:2px;background:var(--line)}
+.trk2 .seg{position:absolute;bottom:4px;height:6px;border-radius:6px}.trk2 .seg.w{background:repeating-linear-gradient(90deg,var(--dim) 0 4px,transparent 4px 7px);opacity:.8}
+.trk2 .seg.c{background:var(--c);opacity:.85}.trk2 em{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font:600 10.5px Inter;font-style:normal;white-space:nowrap;color:var(--mute)}
+.trk2 .seg.c em{color:var(--c)}.trk2 u,.trk2 s{position:absolute;bottom:2px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--acc);text-decoration:none}
+.trk2 s{background:var(--text);border-radius:2px;transform:rotate(45deg) scale(.85)}.trk2 .now{position:absolute;right:-4px;bottom:0;font-size:10px;color:var(--dim)}
 .lgd{display:flex;gap:14px;font-size:11.5px;color:var(--dim);margin-top:10px;flex-wrap:wrap}.lgd span{display:flex;align-items:center;gap:5px}
 .lgd u{width:9px;height:9px;border-radius:50%;background:var(--acc);display:inline-block}.lgd s{width:8px;height:8px;background:var(--up);transform:rotate(45deg);display:inline-block}
 @media(max-width:700px){.pst{grid-template-columns:repeat(2,1fr)}}
@@ -590,7 +595,7 @@ function render(){
   <div class="sec" style="margin:4px 2px 8px">${{rel:"🧭 Most reliable: consistently fast to report and consistently beating the S&P",copy:"🎯 Most copyable: report within ~2 weeks, ranked by results",fast:"⚡ Fastest reporters",slow:"🐢 Slowest reporters"}[S.ssort||"rel"]} <small>3+ priced buys</small></div>`}
  if(!r.length&&S.view==="pac"){$("#feed").innerHTML=pre+`<div class="empty"><b>No ${S.pmode==="fast"?"fast-disclosed":"PAC"} clusters${S.q||S.ticker?" match":" yet"}</b>New ones appear automatically as filings come in.</div>`;return}
  cur=list;$("#feed").innerHTML=pre+list.map((x,i)=>{
-  if(S.view==="pac"){const t0=+new Date(x.start),t1=Math.max(...x.buys.map(b=>+new Date(b.disclosed_date||b.trade_date))),span=Math.max(1,t1-t0),P=v=>((+new Date(v)-t0)/span*100).toFixed(1);
+  if(S.view==="pac"){const t0=+new Date(x.start),t1=Date.now(),span=Math.max(1,t1-t0),P=v=>((+new Date(v)-t0)/span*100).toFixed(1);
    const eq=x.buys.filter(b=>b.ret_d!=null),cv=eq.length?100*(1+eq.reduce((a,b)=>a+b.ret_d,0)/eq.length):null,sp=eq.filter(b=>b.spy_d!=null),sv=sp.length?100*(1+sp.reduce((a,b)=>a+b.spy_d,0)/sp.length):null,ml=clLag(x);
    return `<div class="pcard" style="animation-delay:${Math.min(i,10)*40}ms"><div class="ph" data-i="${i}" data-pc="1">${av(x.ticker)}<div style="flex:1;min-width:0"><h3>${esc(x.ticker)} ${scPill(x.sc)} ${x.active?'<span class="rep">🔥 active</span>':""}${x.pacN?`<span class="rep" style="color:var(--upt);background:var(--upbg)">💰 ${x.pacN} PAC-funded</span>`:""}</h3><p>${nice(x.asset)}</p></div><span style="color:var(--dim)">›</span></div>
    <div class="pst"><div><small>Politicians buying</small><b>${x.n}</b></div><div><small>Typical disclosure delay</small><b style="color:var(--${ml<=14?"up":ml>45?"down":"text"})">${ml!=null?Math.round(ml)+"d":"—"}</b></div>
@@ -601,8 +606,8 @@ function render(){
      <div class="l1"><b>${esc(b.politician)} <span style="color:${c};font-size:12px">${isEx(b)?"🏛️":esc((pt||"?")+(b.state?"-"+b.state:""))}</span>${b.pac_total?` <span style="color:var(--upt);font-size:12px">💰 ${money(b.pac_total)} PAC</span>`:""}</b>
       <span class="v" style="color:var(--${(b.ret_d??0)>=0?"up":"down"})">${b.ret_d!=null?pct(b.ret_d):"—"}</span></div>${b._sc!=null?`<div style="margin-top:4px">${scPill(b._sc)}</div>`:""}${b._n>1?`<div style="font-size:11.5px;color:var(--dim);margin-top:2px">${b._n} separate purchases that day</div>`:""}
      <div class="l2"><div><small>Purchased</small><b>${md(b.trade_date)}</b></div><div><small>Disclosed</small><b>${md(dd)}</b></div>${lagPill(l)}</div>
-     <div class="trk"><i style="left:${P(b.trade_date)}%;width:${Math.max(0,P(dd)-P(b.trade_date))}%;background:var(--${l<=14?"up":l>45?"down":"acc"});opacity:.45"></i><u style="left:${P(b.trade_date)}%"></u><s style="left:${P(dd)}%"></s></div></div>`}).join("")}</div>
-   <div class="lgd"><span><u></u>purchased</span><span><s></s>disclosed (you could copy)</span><span>% = since disclosure · ${money(x.lo)}–${money(x.hi)} bought ${md(x.start)}–${md(x.end)}</span></div></div>`}
+     <div class="trk2"><span class="seg w" style="left:${P(b.trade_date)}%;width:${Math.max(0,P(dd)-P(b.trade_date))}%"><em>⏳ ${l}d wait</em></span><span class="seg c" style="left:${P(dd)}%;width:${Math.max(0,100-P(dd))}%;--c:var(--${(b.ret_d??0)>=0?"up":"down"})"><em>${b.ret_d!=null?(b.ret_d>=0?"📈 ":"📉 ")+pct(b.ret_d)+" since":"since disclosure"}</em></span><u style="left:${P(b.trade_date)}%" title="Bought"></u><s style="left:${P(dd)}%" title="Disclosed"></s><b class="now" title="Today">▶</b></div></div>`}).join("")}</div>
+   <div class="lgd"><span><u></u>bought</span><span>⏳ waiting to disclose</span><span><s style="background:var(--text)"></s>disclosed: copyable from here</span><span>▶ today</span><span>% = since disclosure · ${money(x.lo)}–${money(x.hi)} bought ${md(x.start)}–${md(x.end)}</span></div></div>`}
   if(S.view==="clusters"){const pc=x.pacN?`<span class="rep" style="color:var(--upt);background:var(--upbg)">💰 ${x.pacN} PAC-linked</span>`:"";
    return `<div class="row" data-i="${i}" style="animation-delay:${Math.min(i,15)*25}ms">${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker)}</b>${x.active?'<span class="rep">🔥 active</span>':""}${pc}<span>${nice(x.asset)}</span></div>
    <div class="person">${x.n} politicians · ${x.buys.length} buys<br><small>${esc([...new Set(x.buys.map(b=>b.politician))].slice(0,2).join(", "))}${x.n>2?" +"+(x.n-2):""}</small></div>
