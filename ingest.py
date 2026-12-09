@@ -337,6 +337,11 @@ def ingest_fec(max_calls=500, budget_s=600):
     if not os.environ.get("FEC_API_KEY"): sys.exit("Set FEC_API_KEY")
     c, calls, t0 = db(), 0, time.time()
     titles = {t: ti for t, ti in c.execute("SELECT ticker, title FROM ticker_sic WHERE title IS NOT NULL")}
+    for nm, tk, who in c.execute("SELECT name, ticker, who FROM fec_pac WHERE n>0 AND verified=1").fetchall():
+        core = core_name(titles.get(tk) or "")  # re-check stored matches whenever the rules get stricter
+        if core and not any(pac_match(core, w) for w in (who or "").split("; ")):
+            c.execute("UPDATE fec_pac SET verified=NULL WHERE name=? AND ticker=?", (nm, tk))
+    c.commit()
     pairs = c.execute("""SELECT DISTINCT t.politician, t.chamber, t.ticker, t.asset, COALESCE(f.n,0) FROM congress_trades t
                          LEFT JOIN fec_pac f ON f.name=t.politician AND f.ticker=t.ticker
                          WHERE t.ticker IS NOT NULL AND (f.name IS NULL OR f.verified IS NULL)
