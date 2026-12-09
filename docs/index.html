@@ -213,14 +213,21 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .steps2 b{display:block;font-size:22px}.steps2 span{display:block;font:600 12.5px Inter;margin-top:6px;line-height:1.3}
 [data-theme=light] .ibtn,[data-theme=light] .num{color:#fff}.sech{font:700 15px "Space Grotesk",Inter,sans-serif;margin:6px 2px -4px;color:var(--mute)}
 @media(max-width:420px){.rules{grid-template-columns:1fr 1fr}.rule h4{font-size:13px}}
-body.focus .hero,body.focus .legend2,body.focus .kpis,body.focus .grid2,body.focus #desc,body.focus #fbar,body.focus #tools{display:none}body.focus .tabs{margin-top:16px}
+.hero,.legend2{display:none}body.focus .kpis,body.focus .grid2{display:none}body.tday #desc,body.tday #fbar,body.tday #tools,body.tday #count{display:none}.tabs{margin-top:16px}
+.mlink{background:none;border:0;color:var(--acc);font:600 12.5px Inter;cursor:pointer;padding:0 2px}
+.fbtn{background:var(--panel2);border:1px solid var(--line);color:var(--text);font:600 12.5px Inter;padding:8px 12px;border-radius:10px;cursor:pointer;flex-shrink:0}
+details.fold{background:var(--panel2);border:1px solid var(--line);border-radius:14px;margin:12px 0;overflow:hidden}
+details.fold>summary{list-style:none;cursor:pointer;padding:12px 14px;font:600 14px Inter;display:flex;justify-content:space-between;align-items:center;gap:8px}
+details.fold>summary::-webkit-details-marker{display:none}details.fold>summary:after{content:"▾";color:var(--dim);transition:.2s}details.fold[open]>summary:after{transform:rotate(180deg)}
+details.fold>.fb{padding:0 14px 12px}details.fold .kvs{margin:0}details.fold .sbx{margin:0}details.fold .hl{margin:0}
+.btab tr.sub{display:none}.btab.open tr.sub{display:table-row}.btab tr[data-subtog]{cursor:pointer}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
 @media(max-width:700px){
  .live{display:none}.bar{gap:10px}.logo span.w{display:none}
- .row{grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"av who amt" "av per meta";row-gap:6px;padding:12px 14px}
- .row .av{grid-area:av;align-self:start}.row .who{grid-area:who}.row .amt{grid-area:amt}.row .person{grid-area:per}.row .meta{grid-area:meta;align-items:flex-end}
+ .row{grid-template-columns:44px minmax(0,1fr) auto;grid-template-areas:"av who amt" "av per per" "av meta meta";row-gap:4px;padding:12px 14px}
+ .row .av{grid-area:av;align-self:start}.row .who{grid-area:who}.row .amt{grid-area:amt}.row .person{grid-area:per}.row .meta{grid-area:meta;align-items:center;flex-direction:row;flex-wrap:wrap;gap:6px}
  .row .meta .pill,.row .amt span,.row .amt br,.row .amt .src,.meta .td{display:none}
  .row .amt .pill{display:inline-flex;margin-bottom:3px;padding:3px 8px;font-size:11px}.amt b{font-size:16px}
  .row .person{font-size:13px}.person small{margin:0 0 0 6px}.person br{display:none}
@@ -296,7 +303,7 @@ function setTheme(t){document.documentElement.dataset.theme=t;document.getElemen
  document.querySelector('meta[name=theme-color]').content=t==="light"?"#e9ecf1":"#07090d";try{localStorage.setItem("cc_theme",t)}catch(e){}}
 let THEME="dark";try{THEME=localStorage.getItem("cc_theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){}
 setTheme(THEME);document.getElementById("theme").onclick=()=>{setTheme(document.documentElement.dataset.theme==="light"?"dark":"light");if($("#sheet").classList.contains("on"))document.querySelector("#shc [data-tv]")&&mountTV(true)};
-let cur=[];const $=s=>document.querySelector(s),D={},S={view:"today",dir:"",min:0,q:"",ticker:"",n:40};
+let cur=[];const $=s=>document.querySelector(s),D={},S={view:"today",dir:"",min:0,q:"",ticker:"",n:20};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>{v=+v||0;const a=Math.abs(v);return "$"+String(a>=1e9?(v/1e9).toFixed(1)+"B":a>=1e6?(v/1e6).toFixed(a>=1e7?0:1)+"M":a>=1e3?(v/1e3).toFixed(a>=1e5?0:1)+"K":v.toFixed(0)).replace(".0","")};
 const nice=s=>esc(String(s||"").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(Ceo|Cfo|Coo|Cto|Evp|Svp|Vp|Llc|Lp|Inc|Ii|Iii)\b/g,m=>m.toUpperCase()));
@@ -419,7 +426,7 @@ function hist(arr,who,isB,isS){const g={};arr.forEach(x=>{if(x.ticker&&x.trade_d
 const isEx=x=>x.chamber==="Executive";
 const ah=x=>{const t=x.filed_at;if(!t||t.length<16)return false;const h=+t.slice(11,13)+ +t.slice(14,16)/60;return h>=16||h<9.5};
 const isSell=t=>/sale|sell/i.test(t||"");
-const exitTag=r=>r==null?"":r<=-0.02?`<span style="color:var(--up)">📉 dodged ${pct(r)}</span>`:r>=0.02?`<span style="color:var(--down)">📈 missed ${pct(r)}</span>`:`<span style="color:var(--mute)">flat since</span>`;
+const exitTag=r=>r==null?"":r<=-0.02?`<span style="color:var(--up)">📉 dodged ${pct(r)}</span>`:r>=0.02?`<span style="color:var(--down)">📈 missed ${pct(r)}</span>`:`<span style="color:var(--mute)">➖ flat</span>`;
 const heldTxt=x=>x._held==null?"":x._sold?(x._held?`sold after ${x._held}d`:"sold same day"):`<b class="hold">● still holding</b> · ${x._held}d`;
 const ownTxt=x=>x.owned_after==null?"":x.owned_after>0?`owns ${(+x.owned_after).toLocaleString()} sh after`:"exited position";
 const ord=n=>n+(["th","st","nd","rd"][(n%100>10&&n%100<14)?0:n%10]||"th");
@@ -496,6 +503,7 @@ function guide(k){const [t,h]=G[k];$("#shc").innerHTML=`<div class="shh"><div><h
 const F={party:"",state:"",chamber:"",owner:"",period:"",amt:"",sort:"",flag:""};
 const PARTY=x=>isEx(x)?"Executive":/^D/i.test(x.party||"")?"Democrat":/^R/i.test(x.party||"")?"Republican":x.party?"Independent":"";
 function fbar(){const v=S.view;if(v!=="congress"&&v!=="house"){$("#fbar").innerHTML="";return}
+ const nOn=Object.values(F).filter(Boolean).length;if(!S.fopen){$("#fbar").innerHTML=`<button class="fbtn" id="ftog">⚙️ Filters &amp; sort${nOn?` · <b style="color:var(--acc)">${nOn} on</b>`:""} ▾</button>${nOn?`<button class="reset" id="freset">Reset</button>`:""}`;return}
  const src=v==="congress"?D.congress:D.house,states=[...new Set(src.map(x=>x.state).filter(Boolean))].sort();
  const sel=(k,label,opts)=>`<select data-f="${k}" class="${F[k]?"on":""}"><option value="">${label}</option>${opts.map(([val,l])=>`<option value="${esc(val)}" ${F[k]===val?"selected":""}>${esc(l)}</option>`).join("")}</select>`;
  let h=sel("party","Any party",[["Democrat","Democrats"],["Republican","Republicans"],["Independent","Independents"],...(v==="congress"?[["Executive","🏛️ Cabinet"]]:[])])+sel("state","Any state",states.map(x=>[x,x]));
@@ -505,7 +513,7 @@ function fbar(){const v=S.view;if(v!=="congress"&&v!=="house"){$("#fbar").innerH
   +sel("flag","Any status",[["holding","● Still holding"],["repeat","🔁 Repeat buys"],["late","⚠️ Late filings"],["fast","⚡ Fast filers (~7d)"],["beat","📈 Beating S&P"],["lose","📉 Losing money"]]);
  h+=sel("period","Any time",[["7","Last 7 days"],["30","Last 30 days"],["90","Last 90 days"],["365","Last year"]]);
  if(v==="congress")h+=sel("sort","Newest disclosed",[["signal","📶 Highest signal"],["trade","Newest trade"],["size","Largest amount"],["best","Best return"],["worst","Worst return"],["lag","Slowest to disclose"]]);
- if(Object.values(F).some(Boolean))h+=`<button class="reset" id="freset">Reset</button>`;
+ if(Object.values(F).some(Boolean))h+=`<button class="reset" id="freset">Reset</button>`;h=`<button class="fbtn" id="ftog">⚙️ Hide ▴</button>`+h;
  $("#fbar").innerHTML=h}
 function fx(arr){const v=S.view,cut=F.period?Date.now()-F.period*864e5:0;
  let r=arr.filter(x=>(!F.party||PARTY(x)===F.party)&&(!F.state||x.state===F.state)&&(!cut||new Date((v==="house"?x.filed_date:x.disclosed_date)||0)>=cut));
@@ -514,7 +522,9 @@ function fx(arr){const v=S.view,cut=F.period?Date.now()-F.period*864e5:0;
   const k={signal:x=>x._sc??-1,trade:x=>x.trade_date||"",size:x=>x.amount_max||0,best:x=>x.ret??-9,worst:x=>-(x.ret??9),lag:x=>days(x.trade_date,x.disclosed_date)??-1}[F.sort];
   if(k)r=[...r].sort((a,b)=>k(a)<k(b)?1:k(a)>k(b)?-1:0)}
  return r}
-function tools(){document.body.classList.toggle("focus",S.view==="today");$("#desc").textContent=TABDESC[S.view]||"";
+function tools(){document.body.classList.toggle("focus",S.view!=="insiders");document.body.classList.toggle("tday",S.view==="today");
+ {const t=TABDESC[S.view]||"",i=t.search(/[.!?] /),sh=i>0?t.slice(0,i+1):t,rest=i>0?t.slice(i+2):"";
+  $("#desc").innerHTML=esc(sh)+(rest?` <button class="mlink" data-more>More ▾</button><span class="mtxt" hidden> ${esc(rest)}</span>`:"")+` <button class="mlink" data-g="all">📖 Badges</button>`}
  if((S.view==="congress")&&S.dir==="sell"){const g=grp(D.congress.filter(y=>isSell(y.type)));if(g.n>=20)$("#desc").innerHTML=`<b>Heads up:</b> stocks politicians sold have gone on to ${g.ex>=0?"beat":"trail"} the S&amp;P 500 by ${pct(Math.abs(g.ex))} on average (${Math.round(g.beat*100)}% of the time). Their sales haven't been a reliable warning sign.`}fbar();
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
@@ -550,11 +560,11 @@ function render(){
  if(S.view==="today"){$("#feed").innerHTML=todayHTML();$("#more").hidden=true;$("#count").textContent="";hydrateSparks();return}
  let pre="";if(S.view==="pac"){const pc=D.clusters.filter(c=>c.pacN),fc=D.clusters.filter(c=>clLag(c)<=14),A=grp(D.congress.filter(x=>isBuy(x.type)));
   const g1=grp(pc.flatMap(c=>c.buys)),g2=grp(fc.flatMap(c=>c.buys)),f=g=>g.n?`<b style="color:var(--${g.ex>=0?"up":"down"})">${pct(g.ex)}</b>`:"<b>—</b>";
-  pre=`<div class="phero"><h3>💰 PAC Clusters</h3><p>When <b>3+ politicians</b> buy the same stock within 30 days, <b>and</b> the company's PAC funds some of them, it's a concentrated signal. Results below are measured from each <b>disclosure date</b>, the earliest day you could have copied the trade.</p>
+  pre=`<div class="phero"><h3>💰 PAC Clusters</h3><p><b>3+ politicians</b> bought the same stock within 30 days, and the company's PAC funds some of them. Results count from the <b>disclosure date</b>.</p>
   <div class="pst"><div><small>PAC clusters</small><b>${pc.length}</b></div><div><small>PAC-cluster buys vs S&amp;P</small>${f(g1)}</div><div><small>Fast-disclosed clusters vs S&amp;P</small>${f(g2)}</div><div><small>All buys vs S&amp;P (baseline)</small>${f(A)}</div></div></div>`}
  if(S.view==="insights"){const I=insights(),f=g=>g.n?`<span style="color:var(--${g.ex>=0?"up":"down"})">${pct(g.ex)}</span>`:"—",bt=g=>g.n?Math.round(g.beat*100)+"%":"—";
   const row=(l,g,go)=>g.n>=10?`<tr${go?` data-ins="${go}" style="cursor:pointer"`:""}><td>${l}</td><td>${g.n}</td><td>${f(g)}</td><td>${bt(g)}</td></tr>`:"";
-  const card=(e,t,body,go,gl)=>`<div class="ic"><h4>${e} ${t}</h4><p>${body}</p>${go?`<button class="go" data-ins="${go}">${gl} →</button>`:""}</div>`,A=I.all,Sa=I.sales;
+  const card=(e,t,body,go,gl)=>{const i=body.search(/\.\s/),sh=i>0?body.slice(0,i+1):body,rest=i>0?body.slice(i+2):"";return `<div class="ic"><h4>${e} ${t}</h4><p>${sh}${rest?` <button class="mlink" data-more>More ▾</button><span class="mtxt" hidden> ${rest}</span>`:""}</p>${go?`<button class="go" data-ins="${go}">${gl} →</button>`:""}</div>`},A=I.all,Sa=I.sales;
   const cards=[];
   if(Sa.n>=10)cards.push(card("📤","Their sales aren't a warning sign",Sa.ex>A.ex?`Stocks they <b>sold</b> went on to beat the S&amp;P 500 by <b>${pct(Sa.ex)}</b> on average (${bt(Sa)} of the time), <b>more than their buys did</b> (${pct(A.ex)}). In plain terms: if you had sold whenever they sold, you'd mostly have lost money. People sell for taxes, diversification, home purchases and more, so we don't treat a sale as a sell signal.`:Sa.ex>0?`Stocks they sold still beat the S&amp;P 500 by <b>${pct(Sa.ex)}</b> afterward. Their sales haven't reliably predicted drops, so we don't treat a sale as a sell signal.`:`Stocks they sold trailed the S&amp;P 500 by <b>${pct(Sa.ex)}</b> afterward in this period, so their exits have been reasonably well timed lately. Check individual "exit timing" scores before reading much into it.`));
   if(I.pac.n>=10)cards.push(card("💰","PAC-linked buys",`When a politician bought a company whose PAC also funds their campaign, those buys did <b>${pct(I.pac.ex)}</b> vs. the S&amp;P 500 and beat it <b>${bt(I.pac)}</b> of the time (${I.pac.n} buys), compared with ${pct(A.ex)} for all buys. ${I.pac.n<40?"It's a small sample, so treat it as a pattern to watch, not a rule.":""}`,"pac","See PAC-linked buys"));
@@ -567,15 +577,15 @@ function render(){
   const sct=`<div class="card" style="margin-bottom:12px"><h2><span>📶 Does the signal score work?<span class="i" data-g="score">i</span></span><small>buys by score</small></h2><table class="btab"><tr><th>Signal score</th><th>Buys</th><th>vs S&amp;P after disclosure</th><th>Beat</th></tr>
    ${SB.map(g=>`<tr><td>${scPill(g.lo+10)} ${g.l}</td><td>${g.n||0}</td><td>${g.n?`<span style="color:var(--${g.ex>=0?"up":"down"})">${pct(g.ex)}</span>`:"—"}</td><td>${g.n?Math.round(g.beat*100)+"%":"—"}</td></tr>`).join("")}</table>
    <p class="desc" style="font-size:11.5px">Honest caveat: the "track record" part of the score is built from these same results, so this check flatters the score. The real test is how new high-scoring buys do from here on.</p></div>`;
-  pre=sct+`<div class="card" style="margin-bottom:12px"><h2><span>What's worked, what hasn't</span><small>${A.n} buys · ${Sa.n} sales</small></h2>
+  pre=`<div class="ins">${cards.join("")}</div><details class="fold"><summary>📊 See all the numbers</summary><div class="fb"><div class="card" style="margin-bottom:0"><h2><span>What's worked, what hasn't</span><small>${A.n} buys · ${Sa.n} sales</small></h2>
   <table class="btab"><tr><th>Pattern</th><th>Trades</th><th>vs S&amp;P after disclosure</th><th>Beat</th></tr>
   ${row("All buys (baseline)",A)}${row("📤 Stocks they sold (after the sale)",Sa)}${row("💰 PAC-linked buys",I.pac,"pac")}${row("👥 Cluster buys (3+ in 30 days)",I.clu,"clusters")}${row("⚡ Reported within 7 days",I.fast,"speed")}${row("🐢 Reported 45+ days late",I.late)}
   ${row("Small buys (≤ $15K)",I.small)}${row("Big buys (> $50K)",I.big)}${row("⚖️ Oversight-flagged buys",I.reg)}${row("Democrats",I.D)}${row("Republicans",I.R)}${row("🏛️ Cabinet officials",I.ex)}</table>
-  <p class="desc" style="font-size:11.5px">Each trade is measured from its disclosure date to today, minus the S&amp;P 500 over the same days. Groups under 10 trades are hidden. When you slice data many ways, some patterns are flukes, so watch how they hold up over time. Not investment advice.</p></div><div class="ins">${cards.join("")}</div>`}
+  <p class="desc" style="font-size:11.5px">Each trade is measured from its disclosure date to today, minus the S&amp;P 500 over the same days. Groups under 10 trades are hidden. When you slice data many ways, some patterns are flukes, so watch how they hold up over time. Not investment advice.</p></div></div></details><details class="fold"><summary>📶 Does the signal score work?</summary><div class="fb">${sct}</div></details>`}
  if(S.view==="speed"){const {bk,B}=speedData(),best=bk.reduce((a,b)=>b.n>=20&&b.sub!==2&&(a==null||b.ex>a.ex)?b:a,null),mxa=Math.max(...bk.map(b=>Math.abs(b.ex||0)),.01);
   pre=`<div class="card" style="margin-bottom:12px"><h2><span>Report speed vs. results<span class="i" data-g="speed">i</span></span><small>${B.length} priced buys</small></h2>
   <table class="btab"><tr><th>Reported within</th><th>Buys</th><th>vs S&amp;P after disclosure</th><th>Beat S&amp;P</th></tr>
-  ${bk.filter(b=>b.n||b.sub!==1).map(b=>`<tr class="${b===best?"best":""}" style="${b.sub===1?"font-size:12.5px":b.sub===2?"font-weight:700":""}"><td>${b.sub===1?"&nbsp;&nbsp;↳ ":""}${b.l}${b===best?" 🏆":""}</td><td>${b.n}</td><td style="color:var(--${(b.ex??0)>=0?"up":"down"})">${b.ex==null?"—":pct(b.ex)}<span class="bar2" style="width:${Math.abs(b.ex||0)/mxa*40}px;background:var(--${(b.ex??0)>=0?"up":"down"})"></span></td><td>${b.beat==null?"—":Math.round(b.beat*100)+"%"}</td></tr>`).join("")}</table>
+  ${bk.filter(b=>b.n||b.sub!==1).map(b=>`<tr class="${b===best?"best":""} ${b.sub===1?"sub":""}" ${b.sub===2?"data-subtog":""} style="${b.sub===1?"font-size:12.5px":b.sub===2?"font-weight:700":""}"><td>${b.sub===1?"&nbsp;&nbsp;↳ ":""}${b.l}${b===best?" 🏆":""}${b.sub===2?' <span style="color:var(--acc);font-weight:600;font-size:11.5px">by day ▾</span>':""}</td><td>${b.n}</td><td style="color:var(--${(b.ex??0)>=0?"up":"down"})">${b.ex==null?"—":pct(b.ex)}<span class="bar2" style="width:${Math.abs(b.ex||0)/mxa*40}px;background:var(--${(b.ex??0)>=0?"up":"down"})"></span></td><td>${b.beat==null?"—":Math.round(b.beat*100)+"%"}</td></tr>`).join("")}</table>
   <p class="desc" style="font-size:11.5px">Average excess return vs. the S&amp;P 500 from each buy's disclosure date to today. Small groups swing more; check the buy counts. 🏆 needs 20+ buys.</p></div>
   <div class="sec" style="margin:4px 2px 8px">${{rel:"🧭 Most reliable: consistently fast to report and consistently beating the S&P",copy:"🎯 Most copyable: report within ~2 weeks, ranked by results",fast:"⚡ Fastest reporters",slow:"🐢 Slowest reporters"}[S.ssort||"rel"]} <small>3+ priced buys</small></div>`}
  if(!r.length&&S.view==="pac"){$("#feed").innerHTML=pre+`<div class="empty"><b>No ${S.pmode==="fast"?"fast-disclosed":"PAC"} clusters${S.q||S.ticker?" match":" yet"}</b>New ones appear automatically as filings come in.</div>`;return}
@@ -633,7 +643,9 @@ function render(){
 const gnews=q=>"https://news.google.com/search?q="+encodeURIComponent(q);
 const days=(a,b)=>a&&b?Math.round((new Date(b)-new Date(a))/864e5):null;
 const act=(l,sub,href,pri,data)=>href?`<a class="act ${pri?"pri":""}" href="${esc(href)}" target="_blank" rel="noopener">${l}<span>${sub}</span></a>`:`<button class="act" ${data}>${l}<span>${sub}</span></button>`;
-const kv=a=>`<div class="kvs">${a.filter(x=>x[1]!=null&&x[1]!=="").map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join("")}</div>`;
+const kvI=([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`;
+const kv=(a,lim=4)=>{a=a.filter(x=>x[1]!=null&&x[1]!==""&&x[0]!=="");const top=a.slice(0,lim),rest=a.slice(lim);
+ return `<div class="kvs">${top.map(kvI).join("")}</div>${rest.length?`<details class="fold"><summary>📋 More details (${rest.length})</summary><div class="fb"><div class="kvs">${rest.map(kvI).join("")}</div></div></details>`:""}`};
 const tvBox=t=>okT(t)?`<div class="tv" data-tv="${esc(t)}"><div class="ld">Loading chart…</div></div>`:"";
 function mountTV(re){const el=document.querySelector("#shc [data-tv]");if(!el)return;if(re)el.innerHTML="";const L=document.documentElement.dataset.theme==="light";
  const w=document.createElement("div");w.className="tradingview-widget-container";w.innerHTML='<div class="tradingview-widget-container__widget"></div>';
@@ -658,7 +670,7 @@ function sheet(x){let h="";const v=S.view;
   ${x.ret!=null&&isSell(x.type)?`<div class="flag" style="${x.ret<=-0.02?"":x.ret>=0.02?"color:var(--downt);background:var(--downbg);border-color:transparent":"color:var(--mute);background:var(--panel2);border-color:var(--line)"}">${x.ret<=-0.02?"📉":x.ret>=0.02?"📈":"➖"} <span>Since this sale the stock is <b>${pct(x.ret)}</b>${x.spy_ret!=null?` (S&amp;P 500 ${pct(x.spy_ret)})`:""}. ${x.ret<=-0.02?"A well-timed exit: they avoided the drop.":x.ret>=0.02?"They sold early and missed the gain.":"Roughly flat since they sold."}</span></div>`:""}
   ${isSell(x.type)?(()=>{const g=grp(D.congress.filter(y=>isSell(y.type)));return g.n>=20?`<div class="names" style="font-size:12.5px">ℹ️ <b>Context:</b> across ${g.n.toLocaleString()} sales, stocks politicians sold went on to ${g.ex>=0?"<b>beat</b>":"<b>trail</b>"} the S&amp;P 500 by ${pct(Math.abs(g.ex))} on average. A sale usually isn't a signal to sell.</div>`:""})():""}
   ${x.ret!=null&&!isSell(x.type)?`<div class="kvs"><div><small>Stock since trade</small><b style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</b></div><div><small>S&P 500 same period</small><b>${x.spy_ret!=null?pct(x.spy_ret):"—"}</b></div></div>`:""}
-  ${x._sc!=null?`<div class="sec">📶 Signal score: ${scPill(x._sc)} <small data-g="score" style="cursor:pointer">how it works ⓘ</small></div><div class="sbx">${Object.entries(x._parts).map(([k,v])=>`<div><span>${SCL[k][0]}</span><b>${v} / ${SCL[k][2]}</b><span class="tr"><i style="width:${v/SCL[k][2]*100}%"></i></span><small>${SCL[k][1]}</small></div>`).join("")}</div>`:""}
+  ${x._sc!=null?`<details class="fold"><summary><span>📶 Signal score ${scPill(x._sc)}</span><small style="color:var(--dim);font-weight:500">why?</small></summary><div class="fb"><div class="sbx">${Object.entries(x._parts).map(([k,v])=>`<div><span>${SCL[k][0]}</span><b>${v} / ${SCL[k][2]}</b><span class="tr"><i style="width:${v/SCL[k][2]*100}%"></i></span><small>${SCL[k][1]}</small></div>`).join("")}</div><button class="mlink" data-g="score">How the score works ⓘ</button></div></details>`:""}
   ${x.oversees?.length?`<div class="flag" style="color:var(--downt);background:rgba(255,92,122,.1);border-color:rgba(255,92,122,.35)">⚖️ <span>${esc(x.politician)} ${isEx(x)?"serves at":"sits on"} the <b>${x.oversees.map(esc).join(", ")}</b>, which oversees this company's industry${x.industry?` (${esc(nice(x.industry))})`:""}.</span></div>`:""}
   ${x.pac_total?`<div class="flag" style="color:var(--upt);background:rgba(34,211,154,.08);border-color:rgba(34,211,154,.35)">💰 <span>Committees tied to <b>${nice(x.asset)}</b> gave <b>${money(x.pac_total)}</b> to ${esc(x.politician)}'s campaign across ${x.pac_n} contribution${x.pac_n>1?"s":""} since 2023.</span></div>`:""}
   ${lag>45?`<div class="flag">⚠️ <span>Disclosed <b>${lag} days</b> after the trade, past the STOCK Act's 45-day deadline.</span></div>`:""}
@@ -733,19 +745,19 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
   <div id="cout" class="cvs">Calculating…</div></div>
  ${(()=>{const Sl=T.filter(x=>isSell(x.type)&&x.ret!=null);if(!Sl.length)return"";
    const good=Sl.filter(x=>x.ret<(x.spy_ret??0)).length,avg=Sl.reduce((a,x)=>a+x.ret,0)/Sl.length;
-   return `<div class="sec">Exit timing <small>${Sl.length} priced sale${Sl.length>1?"s":""}</small></div>
+   return `<details class="fold"><summary>🎯 Exit timing <small style="color:var(--dim);font-weight:500">${Sl.length} priced sale${Sl.length>1?"s":""}</small></summary><div class="fb">
    ${Sl.length>=3?`<div class="flag" style="${good/Sl.length>=.6?"":"color:var(--mute);background:var(--panel2);border-color:var(--line)"}">${good/Sl.length>=.6?"🎯":"⏱️"} <span><b>${good} of ${Sl.length}</b> sales were followed by the stock trailing the S&amp;P 500. On average the stock moved <b>${pct(avg)}</b> after they sold.</span></div>`
-   :`<div class="names">Average move after selling: <b>${pct(avg)}</b>. Needs 3+ priced sales for a timing score.</div>`}`})()}
+   :`<div class="names">Average move after selling: <b>${pct(avg)}</b>. Needs 3+ priced sales for a timing score.</div>`}</div></details>`})()}
  ${kv([["🧭 Reliability score",REL[K]?`<span class="scp" style="--h:${Math.round(REL[K].rel*1.2)}">🧭 ${REL[K].rel} / 100</span>`:"Needs 3+ priced buys"],["Avg 📶 signal of their buys",(()=>{const v=T.map(x=>x._sc).filter(v=>v!=null);return v.length?scPill(Math.round(v.reduce((a,b)=>a+b,0)/v.length)):"—"})()],["Typical report time",LAG[K]!=null?speedTag(LAG[K]):"—"],["Copy return after disclosure",(()=>{const b=T.filter(x=>isBuy(x.type)&&exD(x)!=null);return b.length?`<span style="color:var(--${b.reduce((a,x)=>a+exD(x),0)>=0?"up":"down"})">${pct(b.reduce((a,x)=>a+exD(x),0)/b.length)}</span> vs S&amp;P`:"—"})()]])}
  ${kv([["Disclosed trades",T.length],["Priced buys",B.length],["Buys beating S&P",B.length?`${wins} of ${B.length}`:"—"],["Est. volume",money(vol)],["⚖️ Oversight trades",flags],["💰 PAC-linked trades",pac],["⚠️ Late disclosures",late]])}
  ${(()=>{const pos=[...new Map(T.filter(x=>isBuy(x.type)&&!x._sold&&okT(x.ticker)).map(x=>[x.ticker,x])).values()];
    return pos.length?`<div class="names"><b>Likely still holding (${pos.length}):</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">${pos.map(x=>`<button class="chip" data-go="vt" data-tab="congress" data-v="${esc(x.ticker)}">${esc(x.ticker)}${x.ret!=null?` <span style="color:var(--${x.ret>=0?"up":"down"})">${pct(x.ret)}</span>`:""}</button>`).join("")}</div></div>`:""})()}
  ${(()=>{const L=T.filter(x=>isBuy(x.type)&&okT(x.ticker)&&lagOf(x)!=null).sort((a,b)=>a.trade_date<b.trade_date?1:-1).slice(0,30);if(!L.length)return"";
-   return `<div class="sec">Trade log <small>tap a trade to copy it</small></div><div class="hl">${L.map(x=>{const e=exD(x),l=lagOf(x);
+   return `<details class="fold"><summary>📜 Trade log <small style="color:var(--dim);font-weight:500">${L.length} buys · tap one to copy it</small></summary><div class="fb"><div class="hl">${L.map(x=>{const e=exD(x),l=lagOf(x);
     return `<div class="hr" data-tr="${esc(x.politician)}|${esc(x.ticker)}|${esc(x.trade_date)}|${esc(x.disclosed_date)}"><b>${esc(x.ticker)} <small style="font-weight:400">· bought ${md(x.trade_date)}</small></b>
     <b class="r" style="color:var(--${(x.ret_d??0)>=0?"up":"down"})">${x.ret_d!=null?pct(x.ret_d):"—"}</b>
     <small>${l<=7?"⚡":l>45?"🐢":"⏱️"} disclosed ${l} day${l===1?"":"s"} later · ${md(x.disclosed_date)}</small>
-    <small class="r">${x.spy_d!=null?`S&amp;P ${pct(x.spy_d)}`:""}${e!=null?` · ${e>=0?'<span style="color:var(--up)">beat</span>':'<span style="color:var(--down)">trailed</span>'}`:""}</small></div>`}).join("")}</div>`})()}
+    <small class="r">${x.spy_d!=null?`S&amp;P ${pct(x.spy_d)}`:""}${e!=null?` · ${e>=0?'<span style="color:var(--up)">beat</span>':'<span style="color:var(--down)">trailed</span>'}`:""}</small></div>`}).join("")}</div></div></details>`})()}
  ${f.committees?.length?`<div class="names"><b>${isEx(f)?"Agency":"Committees"}:</b> ${f.committees.map(esc).join(", ")}</div>`:""}
  <div class="names" style="font-size:12px">Weighted by the midpoint of each reported range, from purchase date to today. Covers recent disclosures only, not their full portfolio.</div>
  <div class="acts">${act("All trades by "+esc(name),"view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(name)}"`)}${act("News about "+esc(name)+"'s trades","Google News ↗",gnews(`"${name}" stock trades`))}</div>`;
@@ -796,26 +808,26 @@ async function tcalc(){const b=$("#tcalc");if(!b)return;const o=$("#tout"),t=b.d
   ${b.dataset.sold?`<div class="cvs" style="font-size:12px">They sold on ${md(b.dataset.sold)}. <a href="#" data-ts="${esc(b.dataset.sold)}" style="color:var(--acc)">See result if you sold then</a></div>`:""}`}
 document.addEventListener("click",e=>{const a=e.target.closest("[data-ts]");if(!a)return;e.preventDefault();CALC.tsell=a.dataset.ts;$("#tsell").value=a.dataset.ts;tcalc()});
 const close=()=>{$("#sbg").classList.remove("on");$("#sheet").classList.remove("on")};
-const goTab=v=>{Object.keys(F).forEach(k=>F[k]="");Object.assign(S,{reg:0,pac:0,ex:0,ah:0,clu:0});document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));Object.assign(S,{view:v,dir:"",min:0,ticker:"",n:40})};
+const goTab=v=>{Object.keys(F).forEach(k=>F[k]="");Object.assign(S,{reg:0,pac:0,ex:0,ah:0,clu:0});document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.dataset.v===v));Object.assign(S,{view:v,dir:"",min:0,ticker:"",n:20})};
 document.addEventListener("click",e=>{
  if(e.target.id==="sbg"||e.target.closest("#gotit")){close();return}
  const gd=e.target.closest("[data-g]");if(gd){e.preventDefault();guide(gd.dataset.g);return}
  const g=e.target.closest("[data-go]");if(g){const k=g.dataset.go,v=g.dataset.v;close();
   if(k[0]==="v")goTab(g.dataset.tab);
   if(k.endsWith("t")){S.ticker=v;S.q="";$("#q").value=""}else{S.q=v;$("#q").value=v;S.ticker=""}
-  S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"});return}
+  S.n=20;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"});return}
  if(e.target.closest("a"))return;
  const pn=e.target.closest("[data-p]");if(pn){e.preventDefault();member(pn.dataset.p);return}
- const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:(Object.keys(F).forEach(k=>F[k]=""),tab.dataset.v),dir:"",min:0,reg:0,pac:0,ex:0,ah:0,clu:0,ticker:"",n:40});tools();render();return}
- const ch=e.target.closest(".chip");if(ch){if(ch.dataset.k==="psort"){S.psort=ch.dataset.val;S.n=40;tools();render();return}
- if(ch.dataset.k==="pmode"){S.pmode=ch.dataset.val;S.n=40;tools();render();return}
- if(ch.dataset.k==="cmode"){if(ch.dataset.val==="pacbuys"){goTab("congress");S.pac=1;S.dir="buy";tools();render();$("#tabs").scrollIntoView({behavior:"smooth"});return}S.cmode=ch.dataset.val;S.n=40;tools();render();return}
+ const tab=e.target.closest(".tab");if(tab){document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t===tab));Object.assign(S,{view:(Object.keys(F).forEach(k=>F[k]=""),tab.dataset.v),dir:"",min:0,reg:0,pac:0,ex:0,ah:0,clu:0,ticker:"",n:20});tools();render();return}
+ const ch=e.target.closest(".chip");if(ch){if(ch.dataset.k==="psort"){S.psort=ch.dataset.val;S.n=20;tools();render();return}
+ if(ch.dataset.k==="pmode"){S.pmode=ch.dataset.val;S.n=20;tools();render();return}
+ if(ch.dataset.k==="cmode"){if(ch.dataset.val==="pacbuys"){goTab("congress");S.pac=1;S.dir="buy";tools();render();$("#tabs").scrollIntoView({behavior:"smooth"});return}S.cmode=ch.dataset.val;S.n=20;tools();render();return}
  if(ch.dataset.k==="ssort"){S.ssort=ch.dataset.val;tools();render();return}
- if(ch.dataset.k==="per"){S.per=ch.dataset.val==="ytd"?"ytd":+ch.dataset.val;S.n=40;tools();render();return}
- const k=ch.dataset.k,nm=["min","reg","pac","ex","ah","clu"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=40;tools();render();return}
+ if(ch.dataset.k==="per"){S.per=ch.dataset.val==="ytd"?"ytd":+ch.dataset.val;S.n=20;tools();render();return}
+ const k=ch.dataset.k,nm=["min","reg","pac","ex","ah","clu"].includes(k),v=nm?+ch.dataset.val:ch.dataset.val;S[k]=S[k]===v&&nm?0:v;S.n=20;tools();render();return}
  if(e.target.id==="clr"){S.ticker="";tools();render();return}
  if(e.target.closest(".sheet"))return;
- const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
+ const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=20;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
 });
 document.addEventListener("click",e=>{const c=e.target.closest("[data-clid]");if(!c)return;const v=S.view;S.view="clusters";sheet(D.clusters.find(z=>z.id==c.dataset.clid));S.view=v});
 document.addEventListener("click",e=>{const h=e.target.closest("[data-pc]");if(!h)return;const v=S.view;S.view="clusters";sheet(cur[h.dataset.i]);S.view=v});
@@ -825,13 +837,15 @@ document.addEventListener("click",e=>{const r=e.target.closest("[data-tr]");if(!
 document.addEventListener("click",e=>{const g=e.target.closest("[data-ins]");if(!g)return;const k=g.dataset.ins;
  if(k==="pac"){goTab("congress");S.pac=1;S.dir="buy"}else if(k==="clusters"){goTab("clusters")}else if(k==="speed"){goTab("speed")}
  tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})});
+document.addEventListener("click",e=>{const m=e.target.closest("[data-more]");if(m){const t=m.nextElementSibling;t.hidden=!t.hidden;m.textContent=t.hidden?"More ▾":"Less ▴";return}
+ if(e.target.closest("#ftog")){S.fopen=!S.fopen;tools();return}const st=e.target.closest("[data-subtog]");if(st){st.closest("table").classList.toggle("open");return}});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")close()});
 let y0=null;$("#sheet").addEventListener("touchstart",e=>{y0=$("#sheet").scrollTop<=0?e.touches[0].clientY:null},{passive:true});
 $("#sheet").addEventListener("touchend",e=>{if(y0!=null&&e.changedTouches[0].clientY-y0>80)close();y0=null});
-document.addEventListener("change",e=>{const f=e.target.closest("[data-f]");if(!f)return;F[f.dataset.f]=f.value;S.n=40;tools();render()});
-document.addEventListener("click",e=>{if(e.target.id==="freset"){Object.keys(F).forEach(k=>F[k]="");S.n=40;tools();render()}});
-$("#more").onclick=()=>{S.n+=40;render()};
-let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value.trim();S.n=40;render()},150)};
+document.addEventListener("change",e=>{const f=e.target.closest("[data-f]");if(!f)return;F[f.dataset.f]=f.value;S.n=20;tools();render()});
+document.addEventListener("click",e=>{if(e.target.id==="freset"){Object.keys(F).forEach(k=>F[k]="");S.n=20;tools();render()}});
+$("#more").onclick=()=>{S.n+=20;render()};
+let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value.trim();S.n=20;render()},150)};
 const GATE="b53f2e30c44cb7f659ec42a8133a20b6c821a5dd4e4f7c7476ef0ce2bcb7a62c";
 async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 function start(){document.getElementById("gate").remove();boot().then(()=>{try{if(!localStorage.getItem("cc_seen")){guide("welcome");localStorage.setItem("cc_seen","1")}}catch(e){}})}
