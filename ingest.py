@@ -450,6 +450,13 @@ def export(out="docs/data", keep_days=90):
                     a = re.sub(r"^.*?\$200\?\s*", "", a.replace(" (options)", ""))
                     a = re.sub(r"^(?:(?:SP|JT|DC)\s+)+", "", a).strip()
                 r["asset"] = a + (" (options)" if opt and not a.endswith("(options)") else "")
+            seen, keep = {}, []
+            for r in rows:  # drop the same trade repeated by an amended/duplicate filing (different document)
+                k = (r["politician"].lower(), r.get("ticker") or r.get("asset"), r.get("trade_date"), r.get("type"), r.get("amount_min"), r.get("amount_max"), r.get("owner"))
+                u = seen.setdefault(k, r.get("url"))
+                if u != r.get("url"): continue
+                keep.append(r)
+            rows[:] = keep
             for r in rows:
                 if r.get("chamber") == "Executive": continue
                 i = info.get(" ".join(norm(r["politician"])))

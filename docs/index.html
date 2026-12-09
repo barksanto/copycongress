@@ -324,6 +324,7 @@ async function boot(){
  if(D.meta?.updated){const d=new Date(D.meta.updated);$("#upd").textContent="Updated "+d.toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
  else $("#upd").textContent="Awaiting first update";
  $("#c-insiders").textContent=D.insiders.length||"";$("#c-congress").textContent=D.congress.length||"";$("#c-house").textContent=D.house.length||"";
+ {const sk={};D.congress.forEach(x=>{const k=[pkey(x.politician),x.ticker,x.trade_date,x.type,x.amount_min,x.amount_max,x.owner].join("|");x._dup=!!sk[k];sk[k]=1})}
  hist(D.congress,"politician",x=>isBuy(x.type),x=>/sale|sell/i.test(x.type||""));
  hist(D.insiders,"owner",x=>x.direction==="buy",x=>x.direction==="sell");
  lagMap();D.clusters=clusters();scoreAll();$("#c-clusters").textContent=D.clusters.length||"";$("#c-pac").textContent=D.clusters.filter(c=>c.pacN).length||"";D.double=dbl();S.per=S.per??"ytd";$("#c-most").textContent=most().length||"";$("#c-double").textContent=D.double.length||"";
@@ -336,7 +337,7 @@ const exD=x=>x.ret_d!=null&&x.spy_d!=null?x.ret_d-x.spy_d:null;let LAG={};
 function lagMap(){const m={};D.congress.forEach(x=>{const l=lagOf(x);if(l!=null&&l>=0)(m[pkey(x.politician)]??=[]).push(l)});LAG={};for(const k in m)LAG[k]=med(m[k])}
 const speedTag=l=>l==null?"":l<=7?`<span style="color:var(--up)">⚡ ~${Math.round(l)}d to report</span>`:l>45?`<span style="color:var(--down)">🐢 ~${Math.round(l)}d to report</span>`:`<span>⏱️ ~${Math.round(l)}d to report</span>`;
 function speedData(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
- const B=D.congress.filter(x=>isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0&&(!cut||x.disclosed_date>=cut));
+ const B=D.congress.filter(x=>!x._dup&&isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0&&(!cut||x.disclosed_date>=cut));
  const bk=[[0,7,"All ≤ 7 days",2],...[0,1,2,3,4,5,6,7].map(d=>[d,d,d===0?"Same day":d+" day"+(d>1?"s":""),1]),[8,14,"8–14 days"],[15,30,"15–30 days"],[31,45,"31–45 days"],[46,1e9,"45+ (late)"]].map(([lo,hi,l,sub])=>{const r=B.filter(x=>lagOf(x)>=lo&&lagOf(x)<=hi);
   return{l,sub,n:r.length,ex:r.length?r.reduce((a,x)=>a+exD(x),0)/r.length:null,beat:r.length?r.filter(x=>exD(x)>0).length/r.length:null,mx:med(r.map(exD))}});
  const P={};B.forEach(x=>{(P[pkey(x.politician)]??={name:x.politician,f:x,b:[]}).b.push(x)});
@@ -358,7 +359,7 @@ function clusters(){const by={};D.congress.forEach(x=>{if(isBuy(x.type)&&okT(x.t
 const lagPill=l=>l==null?"":`<span class="dl" style="color:var(--${l<=14?"up":l>45?"down":"mute"});background:var(--${l<=14?"upbg":l>45?"downbg":"panel"})">${l<=7?"⚡ ":l>45?"🐢 ":""}${l} day${l===1?"":"s"}</span>`;
 const clLag=c=>med(c.buys.map(lagOf).filter(v=>v!=null&&v>=0));
 let REL={};
-function scoreAll(){const P={};D.congress.forEach(x=>{if(isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0)(P[pkey(x.politician)]??=[]).push(x)});REL={};
+function scoreAll(){const P={};D.congress.forEach(x=>{if(!x._dup&&isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0)(P[pkey(x.politician)]??=[]).push(x)});REL={};
  for(const k in P){const b=P[k],n=b.length;if(n<3)continue;const w=b.filter(x=>exD(x)>0).length,ph=w/n,z=1.28,wl=(ph+z*z/(2*n)-z*Math.sqrt(ph*(1-ph)/n+z*z/(4*n*n)))/(1+z*z/n),fast=b.filter(x=>lagOf(x)<=14).length/n;
   REL[k]={rel:Math.round(100*(0.6*wl+0.4*fast)),n,beat:w,ex:b.reduce((a,x)=>a+exD(x),0)/n}}
  D.congress.forEach(x=>{if(!isBuy(x.type)||!okT(x.ticker)){delete x._sc;return}const l=lagOf(x),c=x._cl!=null?D.clusters[x._cl]:null,r=REL[pkey(x.politician)];
@@ -368,13 +369,14 @@ function scoreAll(){const P={};D.congress.forEach(x=>{if(isBuy(x.type)&&exD(x)!=
 const scPill=v=>v==null?"":`<span class="scp" style="--h:${Math.round(v*1.2)}">📶 ${v}</span>`;
 const SCL={cluster:["👥 Cluster buy","Part of a 3+ politician cluster (more buyers, more points)",25],pac:["💰 PAC link","The company's PAC funds this politician",20],speed:["⚡ Disclosure speed","≤7 days 20 · ≤14 15 · ≤30 8 · ≤45 4 · later 0",20],track:["🧭 Buyer's track record","Their reliability score × 0.25 (12 if too few trades)",25],repeat:["🔁 Repeat buy","They've bought this stock before",10]};
 function ringSvg(v,col){const r=31,c=2*Math.PI*r;return `<div class="ring"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--panel2)" stroke-width="8"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}"/></svg><b>${v}</b><small>signal</small></div>`}
-function todayPicks(){const now=Date.now(),within=(d,n)=>d&&now-new Date(d)<=n*864e5,used=new Set(),out=[];
+function todayPicks(){const now=Date.now(),within=(d,n)=>d&&now-new Date(d)<=n*864e5,used=new Set(),who=new Set(),out=[];
  const buys=D.congress.filter(x=>isBuy(x.type)&&okT(x.ticker)&&x._sc!=null);
  let f=buys.filter(x=>within(x.disclosed_date,21));if(!f.length)f=buys.filter(x=>within(x.disclosed_date,45));
- f=f.sort((a,b)=>b._sc-a._sc||(b.disclosed_date>a.disclosed_date?1:-1))[0];if(f){used.add(f.ticker);out.push({k:"fresh",x:f})}
- const cl=D.clusters.filter(c=>!used.has(c.ticker)&&within(c.end,120)).sort((a,b)=>(b.pacN?1:0)-(a.pacN?1:0)||(b.sc??0)-(a.sc??0))[0];if(cl){used.add(cl.ticker);out.push({k:"cluster",c:cl})}
+ f=f.sort((a,b)=>b._sc-a._sc||(b.disclosed_date>a.disclosed_date?1:-1))[0];if(f){used.add(f.ticker);who.add(pkey(f.politician));out.push({k:"fresh",x:f})}
+ const cls=D.clusters.filter(c=>!used.has(c.ticker)&&within(c.end,120)).sort((a,b)=>(b.pacN?1:0)-(a.pacN?1:0)||(b.sc??0)-(a.sc??0));
+ const cl=cls.find(c=>!c.buys.some(b=>who.has(pkey(b.politician))))||cls[0];if(cl){used.add(cl.ticker);cl.buys.forEach(b=>who.add(pkey(b.politician)));out.push({k:"cluster",c:cl})}
  const ppl=Object.entries(REL).filter(([k,r])=>r.n>=5).sort((a,b)=>b[1].rel-a[1].rel);
- for(const [k,r] of ppl){const lb=buys.filter(x=>pkey(x.politician)===k&&!used.has(x.ticker)&&within(x.disclosed_date,60)).sort((a,b)=>b.disclosed_date>a.disclosed_date?1:-1)[0];if(lb){used.add(lb.ticker);out.push({k:"rel",x:lb,r});break}}
+ for(const [k,r] of ppl){if(who.has(k))continue;const lb=buys.filter(x=>pkey(x.politician)===k&&!used.has(x.ticker)&&within(x.disclosed_date,60)).sort((a,b)=>b.disclosed_date>a.disclosed_date?1:-1)[0];if(lb){used.add(lb.ticker);out.push({k:"rel",x:lb,r});break}}
  return out}
 function todayHTML(){const P=todayPicks(),I=insights(),A=I.all,col={fresh:"var(--up)",cluster:"var(--acc)",rel:"var(--gold)"},lab={fresh:"Freshest strong buy",cluster:"Group buying",rel:"Reliable trader's newest buy"};
  const fact=(e,t)=>`<span>${e} ${t}</span>`,dl=x=>lagOf(x);
@@ -412,7 +414,7 @@ const LAB={clu:["👥 In a cluster",x=>x._cl!=null],f7:["⚡ Reported ≤7d",x=>
 const LABP=[["clu,f14","👥+⚡ Cluster + fast"],["clu,slow","👥+🐢 Cluster + slow"],["clu,pac","👥+💰 Cluster + PAC"],["rel,f7","🧭+⚡ Reliable + fast"],["pac,f14","💰+⏱️ PAC + fast"]];
 function labRows(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"",on=[...(S.lab||[])];
  return D.congress.filter(x=>isBuy(x.type)&&okT(x.ticker)&&(!cut||(x.disclosed_date||"")>=cut)&&on.every(k=>LAB[k][1](x))).sort((a,b)=>(b.disclosed_date||"")>(a.disclosed_date||"")?1:-1)}
-function grp(rows){const r=rows.map(exD).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
+function grp(rows){const r=rows.filter(x=>!x._dup).map(exD).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
 function insights(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
  const C=D.congress.filter(x=>!cut||(x.disclosed_date||"")>=cut),B=C.filter(x=>isBuy(x.type)),Sl=C.filter(x=>isSell(x.type)),mx=x=>x.amount_max||0;
  return{all:grp(B),sales:grp(Sl),pac:grp(B.filter(x=>x.pac_total)),clu:grp(B.filter(x=>x._cl!=null)),noclu:grp(B.filter(x=>x._cl==null)),
