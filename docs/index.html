@@ -517,11 +517,11 @@ function render(){
  if(!r.length&&S.view==="pac"){$("#feed").innerHTML=pre+`<div class="empty"><b>No ${S.pmode==="fast"?"fast-disclosed":"PAC"} clusters${S.q||S.ticker?" match":" yet"}</b>New ones appear automatically as filings come in.</div>`;return}
  cur=list;$("#feed").innerHTML=pre+list.map((x,i)=>{
   if(S.view==="pac"){const t0=+new Date(x.start),t1=Math.max(...x.buys.map(b=>+new Date(b.disclosed_date||b.trade_date))),span=Math.max(1,t1-t0),P=v=>((+new Date(v)-t0)/span*100).toFixed(1);
-   const eq=x.buys.filter(b=>b.ret_d!=null),cv=eq.length?1000*(1+eq.reduce((a,b)=>a+b.ret_d,0)/eq.length):null,sp=eq.filter(b=>b.spy_d!=null),sv=sp.length?1000*(1+sp.reduce((a,b)=>a+b.spy_d,0)/sp.length):null,ml=clLag(x);
+   const eq=x.buys.filter(b=>b.ret_d!=null),cv=eq.length?100*(1+eq.reduce((a,b)=>a+b.ret_d,0)/eq.length):null,sp=eq.filter(b=>b.spy_d!=null),sv=sp.length?100*(1+sp.reduce((a,b)=>a+b.spy_d,0)/sp.length):null,ml=clLag(x);
    return `<div class="pcard" style="animation-delay:${Math.min(i,10)*40}ms"><div class="ph" data-i="${i}" data-pc="1">${av(x.ticker)}<div style="flex:1;min-width:0"><h3>${esc(x.ticker)} ${scPill(x.sc)} ${x.active?'<span class="rep">🔥 active</span>':""}${x.pacN?`<span class="rep" style="color:var(--upt);background:var(--upbg)">💰 ${x.pacN} PAC-funded</span>`:""}</h3><p>${nice(x.asset)}</p></div><span style="color:var(--dim)">›</span></div>
    <div class="pst"><div><small>Politicians buying</small><b>${x.n}</b></div><div><small>Typical disclosure delay</small><b style="color:var(--${ml<=14?"up":ml>45?"down":"text"})">${ml!=null?Math.round(ml)+"d":"—"}</b></div>
     <div><small>Avg since disclosure vs S&amp;P</small>${x.ex!=null?`<b style="color:var(--${x.ex>=0?"up":"down"})">${pct(x.ex)}</b>`:"<b>—</b>"}</div>
-    <div><small>$1,000 split across buys</small>${cv!=null?`<b style="color:var(--${cv>=1000?"up":"down"})">$${Math.round(cv).toLocaleString()}</b>${sv!=null?`<small style="margin:2px 0 0">S&amp;P: $${Math.round(sv).toLocaleString()}</small>`:""}`:"<b>—</b>"}</div></div>
+    <div><small>$100 split across buys</small>${cv!=null?`<b style="color:var(--${cv>=100?"up":"down"})">$${Math.round(cv).toLocaleString()}</b>${sv!=null?`<small style="margin:2px 0 0">S&amp;P: $${Math.round(sv).toLocaleString()}</small>`:""}`:"<b>—</b>"}</div></div>
    <div class="ptl">${Object.values(x.buys.reduce((m,b)=>{const k=[pkey(b.politician),b.trade_date,b.disclosed_date].join("|");(m[k]??={...b,_n:0})._n++;return m},{})).map(b=>{const l=lagOf(b),pt=(b.party||"")[0],c=isEx(b)?"var(--gold)":pt==="D"?"#5b8cff":pt==="R"?"#ff5c6c":"var(--dim)",dd=b.disclosed_date||b.trade_date;
     return `<div class="pb" data-tr="${esc(b.politician)}|${esc(b.ticker)}|${esc(b.trade_date)}|${esc(b.disclosed_date)}">
      <div class="l1"><b>${esc(b.politician)} <span style="color:${c};font-size:12px">${isEx(b)?"🏛️":esc((pt||"?")+(b.state?"-"+b.state:""))}</span>${b.pac_total?` <span style="color:var(--upt);font-size:12px">💰 ${money(b.pac_total)} PAC</span>`:""}</b>
@@ -686,7 +686,7 @@ function member(name){const K=pkey(name),T=D.congress.filter(x=>pkey(x.politicia
  <div class="names" style="font-size:12px">Weighted by the midpoint of each reported range, from purchase date to today. Covers recent disclosures only, not their full portfolio.</div>
  <div class="acts">${act("All trades by "+esc(name),"view →","",0,`data-go="vq" data-tab="congress" data-v="${esc(name)}"`)}${act("News about "+esc(name)+"'s trades","Google News ↗",gnews(`"${name}" stock trades`))}</div>`;
  $("#sbg").classList.add("on");$("#sheet").classList.add("on");$("#sheet").scrollTop=0;calc()}
-const today=new Date().toISOString().slice(0,10),CALC={amt:1000,from:today.slice(0,4)+"-01-01",sell:today,mode:"disclosed_date",follow:true,preset:"first"},PX={};
+const today=new Date().toISOString().slice(0,10),CALC={amt:100,from:today.slice(0,4)+"-01-01",sell:today,mode:"disclosed_date",follow:true,preset:"first"},PX={};
 const loadPx=t=>PX[t]??=fetch("data/px/"+encodeURIComponent(t)+".json").then(r=>r.ok?r.json():null).then(j=>{if(!j)return null;const b=new Date(j.s+"T12:00");
  return{d:j.d.map(o=>new Date(b.getTime()+o*864e5).toISOString().slice(0,10)),c:j.c}}).catch(()=>null);
 const pxAt=(p,d,after)=>{if(!p)return null;let lo=0,hi=p.d.length-1,i=-1;while(lo<=hi){const m=(lo+hi)>>1;if(p.d[m]<=d){i=m;lo=m+1}else hi=m-1}
