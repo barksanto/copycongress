@@ -319,6 +319,8 @@ def core_name(t):
     t = re.sub(r"\s+", " ", re.sub(CORP, " ", t)).strip(" &")
     return t
 NEXT_OK = {"inc", "incorporated", "corp", "corporation", "co", "company", "companies", "employees", "employee", "pac", "political", "good", "federal", "holdings", "group"}
+AMBIG = {"progressive", "southern", "general", "united", "american", "national", "first", "liberty", "freedom", "patriot", "conservative",
+         "democratic", "republican", "citizens", "future", "america", "common", "people", "peoples", "new", "western", "eastern", "northern", "pacific", "atlantic"}
 def pac_match(core, contributor):
     """Contributor must START with the company's core name (PACs are named after the company);
     one-word names must be followed by a corporate/PAC word, so 'Progressive' != 'Progressive Caucus PAC'."""
@@ -327,6 +329,7 @@ def pac_match(core, contributor):
     if not c.startswith(core + " ") and c != core: return False
     if len(core.split()) == 1:
         nxt = c[len(core):].split()[:1]
+        if core in AMBIG: return bool(nxt) and nxt[0] in NEXT_OK - {"pac", "political", "good", "federal"}  # 'Progressive PAC' could be ideological
         return bool(nxt) and nxt[0] in NEXT_OK
     return True
 

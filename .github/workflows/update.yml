@@ -8,7 +8,7 @@ on:
     inputs:
       days:
         description: "Business days of Form 4s to pull"
-        default: "1"
+        default: "3"
       mode:
         description: "full or light"
         default: "full"
@@ -33,7 +33,7 @@ jobs:
       - run: python ingest.py live
         continue-on-error: true
       - if: env.MODE == 'full'
-        run: python ingest.py insiders --days ${{ inputs.days || '1' }}
+        run: python ingest.py insiders --days ${{ inputs.days || '3' }}
       - if: env.MODE == 'full'
         run: python ingest.py house-index
       - if: env.MODE == 'full' && env.CONGRESS_API_URL != ''
