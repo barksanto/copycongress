@@ -160,6 +160,13 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .ins{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}.ic{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
 .ic h4{font:700 15px "Space Grotesk",Inter,sans-serif;margin-bottom:6px;display:flex;gap:8px;align-items:center}.ic p{font-size:13.5px;color:var(--mute);line-height:1.5}.ic p b{color:var(--text)}
 .ic .go{margin-top:10px;background:none;border:1px solid var(--line);color:var(--acc);font:600 12.5px Inter;padding:7px 12px;border-radius:10px;cursor:pointer}
+#gate{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center;padding:20px}
+#gate form{width:100%;max-width:340px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:26px 22px;display:flex;flex-direction:column;gap:12px}
+#gate h1{font:700 22px "Space Grotesk",Inter,sans-serif;display:flex;align-items:center;gap:10px;margin-bottom:4px}
+#gate p{font-size:13px;color:var(--mute);margin-bottom:6px}
+#gate input{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:12px 14px;font:500 15px Inter;outline:none}
+#gate input:focus{border-color:var(--acc)}#gate button{background:linear-gradient(135deg,#7c8cff,#5b6cf0);color:#fff;border:0;border-radius:12px;padding:12px;font:600 15px Inter;cursor:pointer}
+#gate .err{color:var(--down);font-size:13px;min-height:16px}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
@@ -176,6 +183,9 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
 @media(min-width:701px){.row .amt .pill{display:none}}
 </style></head>
 <body>
+<div id="gate"><form id="gf" autocomplete="on"><h1><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#07090d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>CopyCongress</h1>
+ <p>Private preview. Sign in to continue.</p><input id="gu" name="username" placeholder="Username" autocomplete="username" autocapitalize="off" required>
+ <input id="gp" name="password" type="password" placeholder="Password" autocomplete="current-password" required><div class="err" id="ge"></div><button>Sign in</button></form></div>
 <header><div class="bar">
  <div class="logo"><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#07090d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div><span class="w">Copy<b>Congress</b></span></div>
  <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="Search ticker, company, or person" autocomplete="off"></label>
@@ -686,6 +696,12 @@ document.addEventListener("change",e=>{const f=e.target.closest("[data-f]");if(!
 document.addEventListener("click",e=>{if(e.target.id==="freset"){Object.keys(F).forEach(k=>F[k]="");S.n=40;tools();render()}});
 $("#more").onclick=()=>{S.n+=40;render()};
 let tm;$("#q").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>{S.q=e.target.value.trim();S.n=40;render()},150)};
-boot().then(()=>{try{if(!localStorage.getItem("cc_seen")){guide("welcome");localStorage.setItem("cc_seen","1")}}catch(e){}});
+const GATE="b53f2e30c44cb7f659ec42a8133a20b6c821a5dd4e4f7c7476ef0ce2bcb7a62c";
+async function sha(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function start(){document.getElementById("gate").remove();boot().then(()=>{try{if(!localStorage.getItem("cc_seen")){guide("welcome");localStorage.setItem("cc_seen","1")}}catch(e){}})}
+let ok=false;try{ok=localStorage.getItem("cc_auth")===GATE}catch(e){}
+if(ok)start();else document.getElementById("gf").onsubmit=async e=>{e.preventDefault();
+ const h=await sha(document.getElementById("gu").value.trim().toLowerCase()+":"+document.getElementById("gp").value);
+ if(h===GATE){try{localStorage.setItem("cc_auth",h)}catch(e){}start()}else{document.getElementById("ge").textContent="Wrong username or password.";document.getElementById("gp").value=""}};
 </script>
 </body></html>
