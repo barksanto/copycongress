@@ -138,8 +138,14 @@ def ingest_congress():
     url = os.environ.get("CONGRESS_API_URL")
     if not url: sys.exit("Set CONGRESS_API_URL (see README)")
     if "limit=" not in url: url += ("&" if "?" in url else "?") + "limit=1000"
-    data = json.loads(get(url))
-    if isinstance(data, dict): data = data.get("data") or data.get("results") or []
+    data = []
+    for extra in ("", "&chamber=senate", "&chamber=Senate"):  # ask for Senate separately in case the feed is House-heavy
+        try:
+            d = json.loads(get(url + extra))
+            d = d.get("data") or d.get("results") or [] if isinstance(d, dict) else d
+            print(extra or "default", "->", len(d), "rows,", sum(1 for r in d if str(r.get("chamber", "")).lower() == "senate"), "Senate")
+            data += d
+        except Exception as e: print("congress fetch", extra, e)
     pick = lambda r, *ks: next((r[k] for k in ks if r.get(k) not in (None, "")), None)
     num = lambda v: float(v) if v not in (None, "") else None
     c = db()
