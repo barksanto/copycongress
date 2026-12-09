@@ -393,7 +393,7 @@ def ingest_fec(max_calls=500, budget_s=600):
 def sane(ser):
     """Reject series with an impossible one-day jump (unadjusted split or bad data) instead of reporting fake returns."""
     v = [ser[k] for k in sorted(ser)]
-    if any(b / a > 1.75 or b / a < 0.25 for a, b in zip(v, v[1:]) if a): return {}
+    if any(b / a > 1.75 or b / a < 0.55 for a, b in zip(v, v[1:]) if a): return {}  # catches unadjusted splits (≈0.5 / 2.0)
     return ser
 
 def series(t):
@@ -423,7 +423,10 @@ def ingest_prices():
         time.sleep(0.3)
         ser = series(t)
         if not ser:
-            c.execute("DELETE FROM px WHERE ticker=?", (t,)); continue
+            c.execute("DELETE FROM px WHERE ticker=?", (t,))
+            f = f"docs/data/px/{re.sub(r'[^A-Z0-9.-]', '', t.upper())}.json"
+            if os.path.exists(f): os.remove(f)  # no stale chart/calculator data for rejected series
+            continue
         days = sorted(ser); ok += 1
         keep = [d for d in days if d >= f"{dt.date.today().year - 1}-01-01"]
         if keep:
