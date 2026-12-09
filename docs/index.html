@@ -190,6 +190,28 @@ a.src{color:var(--mute);text-decoration:none;font-size:12px;border-bottom:1px da
 .sbx{display:flex;flex-direction:column;gap:7px;margin:10px 0 14px}.sbx div{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:12.5px;align-items:center}
 .sbx small{grid-column:1/-1;color:var(--dim);font-size:11px;margin-top:-2px}.sbx .tr{grid-column:1/-1;height:5px;background:var(--panel2);border-radius:9px;overflow:hidden}.sbx .tr i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--up))}
 .sbx b{text-align:right;font-variant-numeric:tabular-nums}
+.tday{display:flex;flex-direction:column;gap:14px}
+.thead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}.thead h2{font:700 24px "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em}.thead small{color:var(--dim);font-size:12px}
+.idea{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:16px;position:relative;overflow:hidden}
+.idea:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--ac)}
+.itop{display:flex;align-items:center;gap:8px;margin-bottom:10px}.num{width:26px;height:26px;border-radius:50%;background:var(--ac);color:#07090d;font:800 13px Inter;display:grid;place-items:center;flex-shrink:0}
+.lbl{font:700 12px Inter;letter-spacing:.04em;text-transform:uppercase;color:var(--ac)}
+.imain{display:grid;grid-template-columns:1fr 76px;gap:12px;align-items:center}
+.tk{font:700 34px "Space Grotesk",Inter,sans-serif;letter-spacing:-.03em;line-height:1}.co{font-size:13px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ring{width:76px;height:76px;position:relative}.ring svg{width:76px;height:76px;transform:rotate(-90deg)}.ring b{position:absolute;inset:0;display:grid;place-items:center;font:800 22px "Space Grotesk",Inter,sans-serif}
+.ring small{position:absolute;bottom:-14px;left:0;right:0;text-align:center;font-size:10px;color:var(--dim)}
+.spark{margin:14px 0 10px}.more[hidden]{display:none}.spark svg{width:100%;height:54px;display:block}
+.facts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}.facts span{font:600 12.5px Inter;padding:6px 10px;border-radius:99px;background:var(--panel2);border:1px solid var(--line)}
+.why{font-size:14px;line-height:1.45;color:var(--text)}.why b{color:var(--ac)}
+.ibtn{margin-top:12px;width:100%;border:0;border-radius:14px;padding:12px;font:700 14px Inter;background:var(--ac);color:#07090d;cursor:pointer}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:10px}.rule{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:13px}
+.rule .e{font-size:26px;line-height:1}.rule h4{font:700 14px Inter;margin:8px 0 8px}.rule .bars{display:flex;flex-direction:column;gap:5px}
+.rule .br{display:grid;grid-template-columns:62px 1fr 46px;gap:6px;align-items:center;font-size:11px;color:var(--mute)}.rule .br i{display:block;height:8px;border-radius:9px}.rule .br b{text-align:right;color:var(--text);font-size:11.5px}
+.steps2{display:flex;gap:8px}.steps2 div{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 10px;text-align:center}
+.steps2 b{display:block;font-size:22px}.steps2 span{display:block;font:600 12.5px Inter;margin-top:6px;line-height:1.3}
+[data-theme=light] .ibtn,[data-theme=light] .num{color:#fff}.sech{font:700 15px "Space Grotesk",Inter,sans-serif;margin:6px 2px -4px;color:var(--mute)}
+@media(max-width:420px){.rules{grid-template-columns:1fr}}
+body.focus .hero,body.focus .legend2,body.focus .kpis,body.focus .grid2,body.focus #desc,body.focus #fbar,body.focus #tools{display:none}body.focus .tabs{margin-top:16px}
 .names{font-size:13px;color:var(--mute);line-height:1.6;margin-bottom:14px}.names b{color:var(--text)}
 footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-height:1.6}
 @media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}}
@@ -243,7 +265,8 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  </section>
 
  <nav class="tabs" id="tabs">
-  <button class="tab on" data-v="pac">💰 PAC Clusters<span class="c" id="c-pac"></span></button>
+  <button class="tab on" data-v="today">🎯 Today</button>
+  <button class="tab" data-v="pac">💰 PAC Clusters<span class="c" id="c-pac"></span></button>
   <button class="tab" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
   <button class="tab" data-v="most">🔥 Most bought<span class="c" id="c-most"></span></button>
   <button class="tab" data-v="clusters">👥 Clusters<span class="c" id="c-clusters"></span></button>
@@ -271,7 +294,7 @@ function setTheme(t){document.documentElement.dataset.theme=t;document.getElemen
  document.querySelector('meta[name=theme-color]').content=t==="light"?"#e9ecf1":"#07090d";try{localStorage.setItem("cc_theme",t)}catch(e){}}
 let THEME="dark";try{THEME=localStorage.getItem("cc_theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){}
 setTheme(THEME);document.getElementById("theme").onclick=()=>{setTheme(document.documentElement.dataset.theme==="light"?"dark":"light");if($("#sheet").classList.contains("on"))document.querySelector("#shc [data-tv]")&&mountTV(true)};
-let cur=[];const $=s=>document.querySelector(s),D={},S={view:"pac",dir:"",min:0,q:"",ticker:"",n:40};
+let cur=[];const $=s=>document.querySelector(s),D={},S={view:"today",dir:"",min:0,q:"",ticker:"",n:40};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money=v=>{v=+v||0;const a=Math.abs(v);return "$"+String(a>=1e9?(v/1e9).toFixed(1)+"B":a>=1e6?(v/1e6).toFixed(a>=1e7?0:1)+"M":a>=1e3?(v/1e3).toFixed(a>=1e5?0:1)+"K":v.toFixed(0)).replace(".0","")};
 const nice=s=>esc(String(s||"").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()).replace(/\b(Ceo|Cfo|Coo|Cto|Evp|Svp|Vp|Llc|Lp|Inc|Ii|Iii)\b/g,m=>m.toUpperCase()));
@@ -329,6 +352,44 @@ function scoreAll(){const P={};D.congress.forEach(x=>{if(isBuy(x.type)&&exD(x)!=
  D.clusters.forEach(c=>{const v=c.buys.map(b=>b._sc).filter(v=>v!=null);c.sc=v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null})}
 const scPill=v=>v==null?"":`<span class="scp" style="--h:${Math.round(v*1.2)}">📶 ${v}</span>`;
 const SCL={cluster:["👥 Cluster buy","Part of a 3+ politician cluster (more buyers, more points)",25],pac:["💰 PAC link","The company's PAC funds this politician",20],speed:["⚡ Disclosure speed","≤7 days 20 · ≤14 15 · ≤30 8 · ≤45 4 · later 0",20],track:["🧭 Buyer's track record","Their reliability score × 0.25 (12 if too few trades)",25],repeat:["🔁 Repeat buy","They've bought this stock before",10]};
+function ringSvg(v,col){const r=31,c=2*Math.PI*r;return `<div class="ring"><svg viewBox="0 0 76 76"><circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--panel2)" stroke-width="8"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}"/></svg><b>${v}</b><small>signal</small></div>`}
+function todayPicks(){const now=Date.now(),within=(d,n)=>d&&now-new Date(d)<=n*864e5,used=new Set(),out=[];
+ const buys=D.congress.filter(x=>isBuy(x.type)&&okT(x.ticker)&&x._sc!=null);
+ let f=buys.filter(x=>within(x.disclosed_date,21));if(!f.length)f=buys.filter(x=>within(x.disclosed_date,45));
+ f=f.sort((a,b)=>b._sc-a._sc||(b.disclosed_date>a.disclosed_date?1:-1))[0];if(f){used.add(f.ticker);out.push({k:"fresh",x:f})}
+ const cl=D.clusters.filter(c=>!used.has(c.ticker)&&within(c.end,120)).sort((a,b)=>(b.pacN?1:0)-(a.pacN?1:0)||(b.sc??0)-(a.sc??0))[0];if(cl){used.add(cl.ticker);out.push({k:"cluster",c:cl})}
+ const ppl=Object.entries(REL).filter(([k,r])=>r.n>=5).sort((a,b)=>b[1].rel-a[1].rel);
+ for(const [k,r] of ppl){const lb=buys.filter(x=>pkey(x.politician)===k&&!used.has(x.ticker)&&within(x.disclosed_date,60)).sort((a,b)=>b.disclosed_date>a.disclosed_date?1:-1)[0];if(lb){used.add(lb.ticker);out.push({k:"rel",x:lb,r});break}}
+ return out}
+function todayHTML(){const P=todayPicks(),I=insights(),A=I.all,col={fresh:"var(--up)",cluster:"var(--acc)",rel:"var(--gold)"},lab={fresh:"Freshest strong buy",cluster:"Group buying",rel:"Reliable trader's newest buy"};
+ const fact=(e,t)=>`<span>${e} ${t}</span>`,dl=x=>lagOf(x);
+ const cards=P.map((p,i)=>{const ac=col[p.k];let tk,co,sc,facts,why,open,spark,dd;
+  if(p.k==="cluster"){const c=p.c;tk=c.ticker;co=nice(c.asset);sc=c.sc??0;dd=c.buys.map(b=>b.disclosed_date).sort().pop();
+   facts=fact("👥",c.n+" politicians")+fact("📅",md(c.start)+"–"+md(c.end))+(c.pacN?fact("💰",c.pacN+" PAC-funded"):"")+(c.ex!=null?fact(c.ex>=0?"📈":"📉",pct(c.ex)+" vs S&P"):"");
+   why=`<b>${c.n} different politicians</b> bought ${esc(tk)} within ${Math.max(1,Math.round((new Date(c.end)-new Date(c.start))/864e5))} days${c.pacN?`, and the company's PAC funds <b>${c.pacN}</b> of them`:""}.`;open=`data-clid="${c.id}"`}
+  else{const x=p.x;tk=x.ticker;co=nice((x.asset||"").replace(/ \(options\)$/,""));sc=x._sc;dd=x.disclosed_date;const l=dl(x);
+   facts=fact("🗓️","Bought "+md(x.trade_date))+fact(l<=7?"⚡":"⏱️","Disclosed in "+l+"d")+(x.pac_total?fact("💰","PAC-linked"):"")+(x._cl!=null?fact("👥","cluster"):"")+(x.ret_d!=null?fact(x.ret_d>=0?"📈":"📉",pct(x.ret_d)+" since"):"");
+   why=p.k==="fresh"?`<b>Highest signal score</b> of any buy disclosed in the last few weeks. Bought by <b>${esc(x.politician)}</b>.`:`<b>${esc(x.politician)}</b> beat the S&amp;P on <b>${p.r.beat} of ${p.r.n}</b> buys (🧭 ${p.r.rel}). This is their newest one.`;
+   open=`data-tr="${esc(x.politician)}|${esc(x.ticker)}|${esc(x.trade_date)}|${esc(x.disclosed_date)}"`}
+  return `<div class="idea" style="--ac:${ac}"><div class="itop"><span class="num">${i+1}</span><span class="lbl">${lab[p.k]}</span></div>
+   <div class="imain"><div style="min-width:0"><div class="tk">${esc(tk)}</div><div class="co">${co}</div></div>${ringSvg(sc,ac)}</div>
+   <div class="spark" data-spark="${esc(tk)}" data-dd="${esc(dd||"")}" style="--ac:${ac}"></div>
+   <div class="facts">${facts}</div><div class="why">${why}</div><button class="ibtn" ${open}>Look closer: chart + $100 calculator →</button></div>`}).join("");
+ const bar=(l,g,base,c)=>{const m=Math.max(Math.abs(g.ex||0),Math.abs(base.ex||0),.01);return `<div class="br"><span>${l}</span><i style="width:${Math.abs(g.ex||0)/m*100}%;background:${c}"></i><b>${g.n?pct(g.ex):"—"}</b></div>`};
+ const rule=(e,t,g,lab2,base,good)=>g.n>=10?`<div class="rule"><div class="e">${e}</div><h4>${t}</h4><div class="bars">${bar(lab2,g,base,good?"var(--up)":"var(--down)")}${bar("All buys",base,g,"var(--dim)")}</div></div>`:"";
+ const rules=rule("⚡","Favor fast disclosures",I.fast,"≤7 days",A,I.fast.ex>=A.ex)+rule("👥","Favor group buying",I.clu,"Clusters",A,I.clu.ex>=A.ex)
+  +(I.sales.n>=10?`<div class="rule"><div class="e">🚫</div><h4>Don't copy their sells</h4><div class="bars"><div class="br"><span>After sales</span><i style="width:100%;background:var(--up)"></i><b>${pct(I.sales.ex)}</b></div></div><div style="font-size:11.5px;color:var(--mute);margin-top:6px">Stocks they sold kept ${I.sales.ex>=0?"rising":"falling"} vs. the market.</div></div>`:"")
+  +rule("📏","Size isn't conviction",I.big,"Big buys",A,I.big.ex>=A.ex);
+ return `<div class="tday"><div class="thead"><div><h2>🎯 Today's ${P.length||""} idea${P.length===1?"":"s"}</h2><small>${new Date().toLocaleDateString("en-US",{weekday:"long",month:"short",day:"numeric"})} · 2-minute read</small></div></div>
+ ${cards||`<div class="empty"><b>No strong fresh signals right now</b>Check back after the next update.</div>`}
+ <div class="sech">✅ What's worked · ❌ What hasn't</div><div class="rules">${rules}</div>
+ <div class="sech">🧘 Keep it simple</div><div class="steps2"><div><b>1️⃣</b><span>Pick <u>one</u> idea above</span></div><div><b>2️⃣</b><span>Try it at $100 in the calculator</span></div><div><b>3️⃣</b><span>Check back in 30 days</span></div></div>
+ <p class="desc" style="font-size:11.5px;text-align:center">Ideas to research from public filings, not investment advice. Past results don't guarantee future ones.</p></div>`}
+async function hydrateSparks(){for(const el of document.querySelectorAll("[data-spark]")){const p=await loadPx(el.dataset.spark);if(!p){el.remove();continue}
+ const n=Math.min(120,p.c.length),c=p.c.slice(-n),d=p.d.slice(-n),mn=Math.min(...c),mx=Math.max(...c),W=300,H=54,X=i=>i/(n-1)*W,Y=v=>H-4-(v-mn)/((mx-mn)||1)*(H-8);
+ const pts=c.map((v,i)=>X(i).toFixed(1)+","+Y(v).toFixed(1)).join(" "),di=d.findIndex(x=>x>=el.dataset.dd),up=c[n-1]>=c[0];
+ el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline points="0,${H} ${pts} ${W},${H}" fill="${up?"rgba(34,211,154,.12)":"rgba(255,92,122,.12)"}" stroke="none"/><polyline points="${pts}" fill="none" stroke="${up?"var(--up)":"var(--down)"}" stroke-width="2" vector-effect="non-scaling-stroke"/>${di>=0?`<line x1="${X(di)}" x2="${X(di)}" y1="0" y2="${H}" stroke="var(--ac)" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><circle cx="${X(di)}" cy="${Y(c[di])}" r="4" fill="var(--ac)"/>`:""}</svg>
+ <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--dim);margin-top:2px"><span>${md(d[0])}</span>${di>=0?`<span style="color:var(--ac)">┊ disclosed ${md(d[di])}</span>`:""}<span>${md(d[n-1])}</span></div>`}}
 function grp(rows){const r=rows.map(exD).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
 function insights(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
  const C=D.congress.filter(x=>!cut||(x.disclosed_date||"")>=cut),B=C.filter(x=>isBuy(x.type)),Sl=C.filter(x=>isSell(x.type)),mx=x=>x.amount_max||0;
@@ -387,7 +448,7 @@ function rank(){
  $("#rank").innerHTML=t.length?t.map((x,i)=>`<div class="ri" data-t="${esc(x.ticker)}"><div class="n">${i+1}</div><div><div class="t">${esc(x.ticker)}<small>${nice(x.issuer)}</small></div><div class="tr"><i style="width:${x.insiders/mx*100}%"></i></div></div><div class="v">${money(x.total)}<small>${x.insiders} insider${x.insiders>1?"s":""}</small></div></div>`).join("")
   :'<div style="color:var(--dim);font-size:13px">No insider buys yet.</div>';
 }
-const TABDESC={pac:"Stocks that 3+ politicians bought within 30 days, where the company's PAC also funds some of those buyers. Every buy shows when it was made, when it was disclosed (the earliest you could copy it), and how it has done since.",clusters:"Stocks that 3 or more different politicians bought within 30 days of each other. Historically one of the stronger patterns in this data. 💰 PAC clusters are the ones where the company also funds some of those buyers.",
+const TABDESC={today:"",pac:"Stocks that 3+ politicians bought within 30 days, where the company's PAC also funds some of those buyers. Every buy shows when it was made, when it was disclosed (the earliest you could copy it), and how it has done since.",clusters:"Stocks that 3 or more different politicians bought within 30 days of each other. Historically one of the stronger patterns in this data. 💰 PAC clusters are the ones where the company also funds some of those buyers.",
  insights:"What the data says about which trades have and haven't paid off, measured from each disclosure date (when you could copy) against the S&P 500. Recalculated every day, sample sizes included.",speed:"Does reporting fast mean better trades? Returns are measured from the day each buy was disclosed (when you could actually copy it) versus the S&P 500 over the same time.",most:"Stocks bought by the most different members of Congress and Cabinet officials. Tap one to see who's holding it, how much, and how it's done since.",insiders:"Executives, directors and big shareholders buying or selling their own company's stock, from SEC Form 4 filings. Insiders sell for many reasons, but they usually buy for one: they expect the price to rise.",
  double:"Stocks bought recently by both corporate insiders and members of Congress or the Cabinet. Two independent groups with an information edge, betting the same way.",
  congress:"Stock trades disclosed by members of Congress (STOCK Act) and senior executive-branch officials (OGE 278-T). Amounts are reported as ranges. Tap a name for their scorecard.",
@@ -451,7 +512,7 @@ function fx(arr){const v=S.view,cut=F.period?Date.now()-F.period*864e5:0;
   const k={signal:x=>x._sc??-1,trade:x=>x.trade_date||"",size:x=>x.amount_max||0,best:x=>x.ret??-9,worst:x=>-(x.ret??9),lag:x=>days(x.trade_date,x.disclosed_date)??-1}[F.sort];
   if(k)r=[...r].sort((a,b)=>k(a)<k(b)?1:k(a)>k(b)?-1:0)}
  return r}
-function tools(){$("#desc").textContent=TABDESC[S.view]||"";
+function tools(){document.body.classList.toggle("focus",S.view==="today");$("#desc").textContent=TABDESC[S.view]||"";
  if((S.view==="congress")&&S.dir==="sell"){const g=grp(D.congress.filter(y=>isSell(y.type)));if(g.n>=20)$("#desc").innerHTML=`<b>Heads up:</b> stocks politicians sold have gone on to ${g.ex>=0?"beat":"trail"} the S&amp;P 500 by ${pct(Math.abs(g.ex))} on average (${Math.round(g.beat*100)}% of the time). Their sales haven't been a reliable warning sign.`}fbar();
  const v=S.view,f=[];
  if(v==="insiders"||v==="congress"){f.push(["","All","dir"],["buy","Buys","dir","up"],["sell","Sells","dir","down"]);}
@@ -470,7 +531,7 @@ function rows(){
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
  if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
  if(S.view==="congress")return fx(D.congress).filter(x=>(!S.clu||x._cl!=null)&&(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
- if(S.view==="insights")return [];
+ if(S.view==="insights"||S.view==="today")return [];
  if(S.view==="pac"){const m=S.pmode||"pac",so=S.psort||"new";const r=D.clusters.filter(c=>(m!=="pac"||c.pacN)&&(m!=="fast"||clLag(c)<=14)&&(!T||c.ticker===T)&&hit(c.ticker,c.asset,...c.buys.map(x=>x.politician)));
   const k={score:c=>c.sc??-1,best:c=>c.ex??-9,most:c=>c.n,fastest:c=>-(clLag(c)??999),money:c=>c.pac$||0}[so];return k?[...r].sort((a,b)=>k(b)-k(a)):r}
  if(S.view==="clusters"){const m=S.cmode||"all";return D.clusters.filter(c=>(m!=="active"||c.active)&&(m!=="pac"||c.pacN)&&(!T||c.ticker===T)&&hit(c.ticker,c.asset,...c.buys.map(x=>x.politician)))}
@@ -483,7 +544,8 @@ function rows(){
 function render(){
  const r=rows(),list=r.slice(0,S.n);$("#count").textContent=r.length?`${r.length.toLocaleString()} ${S.view==="speed"?"people":"result"+(r.length>1?"s":"")}`:"";
  $("#more").hidden=r.length<=S.n;
- if(!r.length&&S.view!=="speed"&&S.view!=="insights"&&S.view!=="pac"){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
+ if(!r.length&&!["speed","insights","pac","today"].includes(S.view)){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
+ if(S.view==="today"){$("#feed").innerHTML=todayHTML();$("#more").hidden=true;$("#count").textContent="";hydrateSparks();return}
  let pre="";if(S.view==="pac"){const pc=D.clusters.filter(c=>c.pacN),fc=D.clusters.filter(c=>clLag(c)<=14),A=grp(D.congress.filter(x=>isBuy(x.type)));
   const g1=grp(pc.flatMap(c=>c.buys)),g2=grp(fc.flatMap(c=>c.buys)),f=g=>g.n?`<b style="color:var(--${g.ex>=0?"up":"down"})">${pct(g.ex)}</b>`:"<b>—</b>";
   pre=`<div class="phero"><h3>💰 PAC Clusters</h3><p>When <b>3+ politicians</b> buy the same stock within 30 days, <b>and</b> the company's PAC funds some of them, it's a concentrated signal. Results below are measured from each <b>disclosure date</b>, the earliest day you could have copied the trade.</p>
@@ -753,6 +815,7 @@ document.addEventListener("click",e=>{
  if(e.target.closest(".sheet"))return;
  const t=e.target.closest("[data-t]");if(t&&t.dataset.t&&!/^(NONE|N\/A|NA|-)$/i.test(t.dataset.t)){S.ticker=t.dataset.t;S.n=40;tools();render();$("#tabs").scrollIntoView({behavior:"smooth"})}
 });
+document.addEventListener("click",e=>{const c=e.target.closest("[data-clid]");if(!c)return;const v=S.view;S.view="clusters";sheet(D.clusters.find(z=>z.id==c.dataset.clid));S.view=v});
 document.addEventListener("click",e=>{const h=e.target.closest("[data-pc]");if(!h)return;const v=S.view;S.view="clusters";sheet(cur[h.dataset.i]);S.view=v});
 document.addEventListener("click",e=>{if(e.defaultPrevented)return;const r=e.target.closest(".row");if(r&&!e.target.closest("[data-t],[data-g],[data-p],a")&&cur[r.dataset.i])sheet(cur[r.dataset.i])});
 document.addEventListener("click",e=>{const r=e.target.closest("[data-tr]");if(!r)return;const [p,t,td,dd]=r.dataset.tr.split("|");
