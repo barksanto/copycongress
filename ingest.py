@@ -38,7 +38,8 @@ def db():
       doc_id TEXT PRIMARY KEY, name TEXT, district TEXT, filed_date TEXT, url TEXT);
     """)
     for tbl, col in [("insider_trades", "owned_after REAL"), ("insider_trades", "filed_at TEXT"),
-                     ("congress_trades", "agency TEXT"), ("congress_trades", "title TEXT")]:
+                     ("congress_trades", "agency TEXT"), ("congress_trades", "title TEXT"),
+                     ("ticker_sic", "title TEXT"), ("fec_pac", "verified INT"), ("fec_pac", "who TEXT")]:
         try: c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col}")
         except sqlite3.OperationalError: pass
     c.execute("CREATE TABLE IF NOT EXISTS exec_filings(url TEXT PRIMARY KEY, name TEXT, done TEXT)")
@@ -257,7 +258,7 @@ def ingest_exec(days=200, max_pdfs=60):
 
 # ---------- Committees & industries ("trades what they regulate") ----------
 LEG = "https://unitedstates.github.io/congress-legislators/"
-norm = lambda n: re.sub(r"[^a-z ]", "", re.sub(r"\b[a-z]\.? ", " ", (n or "").lower())).split()
+norm = lambda n: [w for w in re.sub(r"[^a-z ]", "", re.sub(r"\b[a-z]\.? ", " ", re.sub(r",.*$", "", (n or "").lower()))).split() if w not in ("jr", "sr", "ii", "iii", "iv", "hon", "dr", "mr", "mrs", "ms")]
 
 def ingest_committees():
     """Map each member (by several name spellings) to their current committees. Free, no key."""
@@ -283,7 +284,11 @@ def ingest_committees():
 def ingest_sectors():
     """SEC industry (SIC) code for each traded ticker, cached. Free, needs SEC_USER_AGENT."""
     c = db()
-    tick = {v["ticker"]: v["cik_str"] for v in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
+    ct = json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()
+    tick = {v["ticker"]: v["cik_str"] for v in ct}
+    titles = {v["ticker"]: v["title"] for v in ct}
+    for (t,) in c.execute("SELECT ticker FROM ticker_sic WHERE title IS NULL").fetchall():
+        c.execute("UPDATE ticker_sic SET title=? WHERE ticker=?", (titles.get(t.upper().replace(".", "-")), t))
     todo = [t for (t,) in c.execute("SELECT DISTINCT ticker FROM congress_trades WHERE ticker IS NOT NULL "
                                     "AND ticker NOT IN (SELECT ticker FROM ticker_sic)")]
     for t in todo:
@@ -295,7 +300,7 @@ def ingest_sectors():
                 d = json.loads(get(f"https://data.sec.gov/submissions/CIK{cik:010d}.json"))
                 sic, desc = int(d.get("sic") or 0) or None, d.get("sicDescription")
             except Exception as e: print("sic err", t, e)
-        c.execute("INSERT OR REPLACE INTO ticker_sic VALUES(?,?,?)", (t, sic, desc))
+        c.execute("INSERT OR REPLACE INTO ticker_sic(ticker,sic,sic_desc,title) VALUES(?,?,?,?)", (t, sic, desc, titles.get(t.upper().replace(".", "-"))))
     c.commit(); print(len(todo), "tickers classified")
 
 # ---------- Campaign money: did the company's PAC fund the member who traded it? ----------
@@ -307,39 +312,59 @@ def fec(path, **q):
     time.sleep(0.4)  # 1,000 req/hour on a free key
     return json.loads(get(FEC + path + "?" + urlencode({**q, "api_key": os.environ["FEC_API_KEY"]}, doseq=True)))
 
+CORP = r"\b(inc|incorporated|corp|corporation|co|company|companies|plc|ltd|llc|lp|holdings?|group|the|class [a-z]|common stock|ordinary shares|adr|sa|nv|ag|new|del|com)\b"
+def core_name(t):
+    t = re.sub(r"/[a-z]{2,3}/?", " ", (t or "").lower())
+    t = re.sub(r"[^a-z0-9& ]", " ", t)
+    t = re.sub(r"\s+", " ", re.sub(CORP, " ", t)).strip(" &")
+    return t
+NEXT_OK = {"inc", "incorporated", "corp", "corporation", "co", "company", "companies", "employees", "employee", "pac", "political", "good", "federal", "holdings", "group"}
+def pac_match(core, contributor):
+    """Contributor must START with the company's core name (PACs are named after the company);
+    one-word names must be followed by a corporate/PAC word, so 'Progressive' != 'Progressive Caucus PAC'."""
+    c = re.sub(r"\s+", " ", re.sub(r"[^a-z0-9& ]", " ", (contributor or "").lower())).strip()
+    c = re.sub(r"^the ", "", c)
+    if not c.startswith(core + " ") and c != core: return False
+    if len(core.split()) == 1:
+        nxt = c[len(core):].split()[:1]
+        return bool(nxt) and nxt[0] in NEXT_OK
+    return True
+
 def ingest_fec(max_calls=500, budget_s=600):
     if not os.environ.get("FEC_API_KEY"): sys.exit("Set FEC_API_KEY")
     c, calls, t0 = db(), 0, time.time()
-    pairs = c.execute("""SELECT DISTINCT t.politician, t.chamber, t.ticker, t.asset FROM congress_trades t
+    titles = {t: ti for t, ti in c.execute("SELECT ticker, title FROM ticker_sic WHERE title IS NOT NULL")}
+    pairs = c.execute("""SELECT DISTINCT t.politician, t.chamber, t.ticker, t.asset, COALESCE(f.n,0) FROM congress_trades t
                          LEFT JOIN fec_pac f ON f.name=t.politician AND f.ticker=t.ticker
-                         WHERE t.ticker IS NOT NULL AND t.asset IS NOT NULL AND f.name IS NULL
-                         AND COALESCE(t.chamber,'') != 'Executive'""").fetchall()
-    for name, chamber, ticker, asset in pairs:
+                         WHERE t.ticker IS NOT NULL AND (f.name IS NULL OR f.verified IS NULL)
+                         AND COALESCE(t.chamber,'') != 'Executive' ORDER BY COALESCE(f.n,0) DESC""").fetchall()
+    for name, chamber, ticker, asset, _ in pairs:
         if calls >= max_calls or time.time() - t0 > budget_s: break  # rest continues next run
         cid = c.execute("SELECT committee_id FROM fec_candidates WHERE name=?", (name,)).fetchone()
         if cid is None:
             parts = norm(name); last = parts[-1].upper() if parts else ""
             try:
-                r = fec("candidates/search/", q=" ".join(parts), office="S" if (chamber or "").lower() == "senate" else "H",
-                        per_page=20); calls += 1
+                r = fec("candidates/search/", q=" ".join(parts), office="S" if (chamber or "").lower() == "senate" else "H", per_page=20); calls += 1
             except Exception as e: print("fec err", name, e); calls += 1; continue
             hits = [x for x in r.get("results", []) if last and last in x["name"] and x.get("principal_committees")]
             hit = max(hits, key=lambda x: max(x.get("cycles") or [0]), default=None)
             cid = (hit["principal_committees"][0]["committee_id"],) if hit else ("",)
             c.execute("INSERT OR REPLACE INTO fec_candidates VALUES(?,?)", (name, cid[0]))
-        total, n, url = 0, 0, None
-        company = re.sub(r"\s+", " ", re.sub(SUFFIX, "", re.sub(r"[^\w\s&-]", " ", asset.lower()))).strip()
-        if cid[0] and len(company) >= 3:
+        total, n, url, who = 0, 0, None, None
+        core = core_name(titles.get(ticker) or asset)
+        if cid[0] and len(core) >= 3:
             try:
-                r = fec("schedules/schedule_a/", committee_id=cid[0], contributor_name=company, is_individual="false",
+                r = fec("schedules/schedule_a/", committee_id=cid[0], contributor_name=core, is_individual="false",
                         min_date="2023-01-01", per_page=100, sort="-contribution_receipt_date"); calls += 1
             except Exception as e: print("fec err", name, ticker, e); calls += 1; continue
-            rows = [x for x in r.get("results", []) if x.get("entity_type") in ("PAC", "ORG", "COM", "CCM")]
+            rows = [x for x in r.get("results", []) if x.get("entity_type") in ("PAC", "ORG", "COM", "CCM") and pac_match(core, x.get("contributor_name"))]
             total, n = sum(x.get("contribution_receipt_amount") or 0 for x in rows), len(rows)
-            if n: url = f"https://www.fec.gov/data/receipts/?committee_id={cid[0]}&contributor_name={company.replace(' ', '+')}&is_individual=false"
-        c.execute("INSERT OR REPLACE INTO fec_pac VALUES(?,?,?,?,?,date('now'))", (name, ticker, total, n, url))
+            who = "; ".join(sorted({x.get("contributor_name") for x in rows}))[:300] or None
+            if n: url = f"https://www.fec.gov/data/receipts/?committee_id={cid[0]}&contributor_name={core.replace(' ', '+').replace('&', '%26')}&is_individual=false"
+        c.execute("INSERT OR REPLACE INTO fec_pac(name,ticker,total,n,url,checked,verified,who) VALUES(?,?,?,?,?,date('now'),1,?)", (name, ticker, total, n, url, who))
         c.commit()
-    print(calls, "FEC calls;", c.execute("SELECT COUNT(*) FROM fec_pac WHERE n>0").fetchone()[0], "PAC links found")
+    print(calls, "FEC calls;", c.execute("SELECT COUNT(*) FROM fec_pac WHERE n>0 AND verified=1").fetchone()[0], "verified PAC links;",
+          c.execute("SELECT COUNT(*) FROM fec_pac WHERE verified IS NULL").fetchone()[0], "awaiting re-check")
 
 # ---------- Prices: return since each trade (free Yahoo chart API, Stooq fallback) ----------
 def series(t):
@@ -434,7 +459,9 @@ def export(out="docs/data", keep_days=90):
     os.makedirs(out, exist_ok=True)
     for name, sql in QUERIES.items():
         rows = [dict(r) for r in c.execute(sql)]
-        info = {n: (pa, st, di, ch) for n, pa, st, di, ch in c.execute("SELECT * FROM member_info")}
+        if name == "insiders":
+            seen = set(); rows[:] = [r for r in rows if not ((k := (r["owner"], r["ticker"], r["trade_date"], r["shares"], r["price"], r["direction"])) in seen or seen.add(k))]
+        info = {n: (pa, st, di, ch) for n, pa, st, di, ch in c.execute("SELECT name, party, state, district, chamber FROM member_info")}
         if name == "house-filings":
             for r in rows:
                 i = info.get(" ".join(norm(r["name"])))
@@ -442,6 +469,9 @@ def export(out="docs/data", keep_days=90):
                 r["party"] = i[0] if i else None
         if name == "congress":
             clean = {t: a for t, a in c.execute("SELECT ticker, asset FROM congress_trades WHERE id NOT LIKE 'house:%' AND ticker IS NOT NULL AND asset IS NOT NULL")}
+            clean.update({t: ti.title() for t, ti in c.execute("SELECT ticker, title FROM ticker_sic WHERE title IS NOT NULL")})
+            today = dt.date.today().isoformat()
+            rows[:] = [r for r in rows if not (r.get("trade_date") and (r["trade_date"] > today or (r.get("disclosed_date") and r["disclosed_date"] < r["trade_date"])))]
             for r in rows:
                 a = r.get("asset") or ""
                 opt = a.endswith(" (options)")
@@ -449,10 +479,14 @@ def export(out="docs/data", keep_days=90):
                 else:
                     a = re.sub(r"^.*?\$200\?\s*", "", a.replace(" (options)", ""))
                     a = re.sub(r"^(?:(?:SP|JT|DC)\s+)+", "", a).strip()
-                r["asset"] = a + (" (options)" if opt and not a.endswith("(options)") else "")
+                a = re.sub(r"[\x00-\x1f]", "", a)
+                if " > " in a: a = a.split(" > ")[-1]  # sub-account path ("O : Trust > Broker Asset")
+                r["asset"] = a.strip() + (" (options)" if opt and not a.endswith("(options)") else "")
             seen, keep = {}, []
-            for r in rows:  # drop the same trade repeated by an amended/duplicate filing (different document)
-                k = (r["politician"].lower(), r.get("ticker") or r.get("asset"), r.get("trade_date"), r.get("type"), r.get("amount_min"), r.get("amount_max"), r.get("owner"))
+            rows.sort(key=lambda r: "ptr-pdfs" in (r.get("url") or ""))  # API rows first, House PDF rows after (stable sort)
+            for r in rows:  # same trade from another document (amended filing, or API + House PDF): keep the first
+                nm = norm(r["politician"])
+                k = (nm[-1] if nm else r["politician"].lower(), r.get("ticker") or r.get("asset"), r.get("trade_date"), (r.get("type") or "")[:4], r.get("amount_min"), r.get("amount_max"))
                 u = seen.setdefault(k, r.get("url"))
                 if u != r.get("url"): continue
                 keep.append(r)
@@ -461,10 +495,10 @@ def export(out="docs/data", keep_days=90):
                 if r.get("chamber") == "Executive": continue
                 i = info.get(" ".join(norm(r["politician"])))
                 if i: r["party"], r["state"], r["district"] = r.get("party") or i[0], i[1], i[2]
-            mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT * FROM ticker_sic")}
-            for n, cm in c.execute("SELECT * FROM member_committees"): mc.setdefault(n, []).append(cm)
-            pac = {(n, t): (tot, k, u) for n, t, tot, k, u in c.execute("SELECT name,ticker,total,n,url FROM fec_pac WHERE n>0")}
-            P = {(t, d): v for t, d, v in c.execute("SELECT * FROM px")}
+            mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT ticker, sic, sic_desc FROM ticker_sic")}
+            for n, cm in c.execute("SELECT name, committee FROM member_committees"): mc.setdefault(n, []).append(cm)
+            pac = {(n, t): (tot, k, u) for n, t, tot, k, u in c.execute("SELECT name,ticker,total,n,url FROM fec_pac WHERE n>0 AND verified=1")}
+            P = {(t, d): v for t, d, v in c.execute("SELECT ticker, date, close FROM px")}
             for r in rows:
                 a, b = P.get((r["ticker"], r["trade_date"])), P.get((r["ticker"], "latest"))
                 sa, sb = P.get(("SPY", r["trade_date"])), P.get(("SPY", "latest"))
