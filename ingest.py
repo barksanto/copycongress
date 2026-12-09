@@ -441,6 +441,15 @@ def export(out="docs/data", keep_days=90):
                 r["state"] = (r.get("district") or "")[:2] or None
                 r["party"] = i[0] if i else None
         if name == "congress":
+            clean = {t: a for t, a in c.execute("SELECT ticker, asset FROM congress_trades WHERE id NOT LIKE 'house:%' AND ticker IS NOT NULL AND asset IS NOT NULL")}
+            for r in rows:
+                a = r.get("asset") or ""
+                opt = a.endswith(" (options)")
+                if r["ticker"] in clean: a = clean[r["ticker"]]
+                else:
+                    a = re.sub(r"^.*?\$200\?\s*", "", a.replace(" (options)", ""))
+                    a = re.sub(r"^(?:(?:SP|JT|DC)\s+)+", "", a).strip()
+                r["asset"] = a + (" (options)" if opt and not a.endswith("(options)") else "")
             for r in rows:
                 if r.get("chamber") == "Executive": continue
                 i = info.get(" ".join(norm(r["politician"])))
