@@ -18,6 +18,13 @@ def get(url, headers=None):
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
 
+TICKER_FIX = {"APPL": "AAPL", "SQ": "XYZ", "HCN": "WELL", "BRCM": "AVGO", "FB": "META", "ANTM": "ELV", "RTN": "RTX", "UTX": "RTX",
+              "CBS": "PARA", "VIAC": "PARA", "TWTR": None, "ICAPITAL": None, "PCLN": "BKNG", "KORS": "CPRI", "ABC": "COR", "WLTW": "WTW"}
+def fix_ticker(t):
+    if not t: return t
+    t = t.strip().upper()
+    return TICKER_FIX.get(t, t) if t in TICKER_FIX else t
+
 def db():
     c = sqlite3.connect(DB)
     c.executescript("""
@@ -39,7 +46,8 @@ def db():
     """)
     for tbl, col in [("insider_trades", "owned_after REAL"), ("insider_trades", "filed_at TEXT"),
                      ("congress_trades", "agency TEXT"), ("congress_trades", "title TEXT"),
-                     ("ticker_sic", "title TEXT"), ("fec_pac", "verified INT"), ("fec_pac", "who TEXT")]:
+                     ("ticker_sic", "title TEXT"), ("fec_pac", "verified INT"), ("fec_pac", "who TEXT"),
+                     ("member_info", "official TEXT"), ("ptr_done", "chars INT")]:
         try: c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col}")
         except sqlite3.OperationalError: pass
     c.execute("CREATE TABLE IF NOT EXISTS exec_filings(url TEXT PRIMARY KEY, name TEXT, done TEXT)")
@@ -145,7 +153,7 @@ def ingest_congress():
         rid = str(pick(r, "id", "source_id") or "|".join(str(r.get(k)) for k in sorted(r)))
         c.execute("INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", (
             rid, pick(r, "politician", "representative", "senator", "name"), pick(r, "party"),
-            (pick(r, "chamber") or "").title() or None, pick(r, "symbol", "ticker"),
+            (pick(r, "chamber") or "").title() or None, fix_ticker(pick(r, "symbol", "ticker")),
             pick(r, "asset_description", "assetDescription", "asset"),
             (pick(r, "tx_type", "type", "transactionType") or "").lower() or None, pick(r, "owner"),
             num(pick(r, "tx_amount_low", "amountMin", "amount_min")), num(pick(r, "tx_amount_high", "amountMax", "amount_max")),
@@ -180,7 +188,7 @@ def ingest_house_ptrs(max_docs=700):
     from pypdf import PdfReader
     c, n_docs, n_rows = db(), 0, 0
     docs = c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM house_filings h LEFT JOIN ptr_done d ON d.doc_id=h.doc_id "
-                     "WHERE d.doc_id IS NULL ORDER BY h.filed_date").fetchall()
+                     "WHERE d.doc_id IS NULL OR (d.n=0 AND d.chars IS NULL) ORDER BY h.filed_date").fetchall()
     for doc, name, filed, url in docs[:max_docs]:
         time.sleep(0.25)
         try: text = " ".join(" ".join((p.extract_text() or "").split()) for p in PdfReader(io.BytesIO(get(url))).pages)
@@ -197,12 +205,13 @@ def ingest_house_ptrs(max_docs=700):
             asset = re.sub(r"^.*?(?:SP|JT|DC)\s+", "", m.group("asset")).strip()[-80:]
             c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
                          trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                      (f"house:{doc}#{i}", name, None, "House", m.group("tk"), asset + (" (options)" if m.group("at").upper() == "OP" else ""),
+                      (f"house:{doc}#{i}", name, None, "House", fix_ticker(m.group("tk")), asset + (" (options)" if m.group("at").upper() == "OP" else ""),
                        typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get((m.group("own") or "").upper(), "self"),
                        lo, hi, td, filed, url)); k += 1
-        c.execute("INSERT OR REPLACE INTO ptr_done VALUES(?,?)", (doc, k)); c.commit()
+        c.execute("INSERT OR REPLACE INTO ptr_done(doc_id,n,chars) VALUES(?,?,?)", (doc, k, len(text))); c.commit()
         n_docs += 1; n_rows += k
-    print(n_docs, "House PTRs parsed,", n_rows, "new trades")
+    z = c.execute("SELECT COUNT(*), SUM(chars<200), SUM(chars>=200) FROM ptr_done WHERE n=0 AND chars IS NOT NULL").fetchone()
+    print(n_docs, "House PTRs parsed,", n_rows, "new trades | zero-trade docs:", z[0], "scanned/no text:", z[1], "has text but no match:", z[2])
 
 # ---------- Executive branch (OGE Form 278-T, text PDFs from Integrity.gov) ----------
 OGE = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
@@ -271,9 +280,9 @@ def ingest_committees():
         names[l["id"]["bioguide"]] = {n.get("official_full", ""), f'{n["first"]} {n["last"]}', f'{n.get("nickname", n["first"])} {n["last"]}'}
         for nm in names[l["id"]["bioguide"]]:
             if nm.strip():
-                c.execute("INSERT OR REPLACE INTO member_info VALUES(?,?,?,?,?)", (" ".join(norm(nm)), t.get("party"), t.get("state"),
+                c.execute("INSERT OR REPLACE INTO member_info(name,party,state,district,chamber,official) VALUES(?,?,?,?,?,?)", (" ".join(norm(nm)), t.get("party"), t.get("state"),
                           f'{t["state"]}{int(t["district"]):02d}' if t.get("type") == "rep" and str(t.get("district", "")).lstrip("-").isdigit() else t.get("state"),
-                          "House" if t.get("type") == "rep" else "Senate"))
+                          "House" if t.get("type") == "rep" else "Senate", n.get("official_full") or f'{n["first"]} {n["last"]}'))
     for cid, people in members.items():
         if cid not in comms: continue  # top-level committees only
         for m in people:
@@ -479,10 +488,19 @@ def export(out="docs/data", keep_days=90):
             for r in rows:
                 if r["value"] >= 1e9 or r["price"] > 5000: r["suspect"] = 1
             seen = set(); rows[:] = [r for r in rows if not ((k := (r["owner"], r["ticker"], r["trade_date"], r["shares"], r["price"], r["direction"])) in seen or seen.add(k))]
-        info = {n: (pa, st, di, ch) for n, pa, st, di, ch in c.execute("SELECT name, party, state, district, chamber FROM member_info")}
+        info = {n: (pa, st, di, ch, of) for n, pa, st, di, ch, of in c.execute("SELECT name, party, state, district, chamber, official FROM member_info")}
+        bylast = {}
+        for k, v in info.items(): bylast.setdefault((k.split()[-1] if k else "", v[3]), set()).add(v)
+        def member(nm, chamber=None):
+            p_ = norm(nm)
+            if not p_: return None
+            for key in (" ".join(p_), f"{p_[0]} {p_[-1]}"):
+                if key in info: return info[key]
+            cands = {v for (ln, ch), vs in bylast.items() if ln == p_[-1] and (not chamber or ch == chamber) for v in vs}
+            return next(iter(cands)) if len({v[4] for v in cands}) == 1 else None
         if name == "house-filings":
             for r in rows:
-                i = info.get(" ".join(norm(r["name"])))
+                i = member(r["name"], "House")
                 r["state"] = (r.get("district") or "")[:2] or None
                 r["party"] = i[0] if i else None
         if name == "congress":
@@ -511,8 +529,10 @@ def export(out="docs/data", keep_days=90):
             rows[:] = keep
             for r in rows:
                 if r.get("chamber") == "Executive": continue
-                i = info.get(" ".join(norm(r["politician"])))
-                if i: r["party"], r["state"], r["district"] = r.get("party") or i[0], i[1], i[2]
+                i = member(r["politician"], r.get("chamber"))
+                if i:
+                    r["party"], r["state"], r["district"] = r.get("party") or i[0], i[1], i[2]
+                    if i[4]: r["_official"] = i[4]
             mc, sics = {}, {t: (s, d) for t, s, d in c.execute("SELECT ticker, sic, sic_desc FROM ticker_sic")}
             for n, cm in c.execute("SELECT name, committee FROM member_committees"): mc.setdefault(n, []).append(cm)
             pac = {(n, t): (tot, k, u) for n, t, tot, k, u in c.execute("SELECT name,ticker,total,n,url FROM fec_pac WHERE n>0 AND verified=1")}
@@ -527,10 +547,12 @@ def export(out="docs/data", keep_days=90):
                 if sa and sb: r["spy_ret"] = round(sb / sa - 1, 4)
                 if (r["politician"], r["ticker"]) in pac:
                     r["pac_total"], r["pac_n"], r["pac_url"] = pac[(r["politician"], r["ticker"])]
-                cms = [r["agency"]] if r.get("chamber") == "Executive" and r.get("agency") else mc.get(" ".join(norm(r["politician"])), [])
+                cms = [r["agency"]] if r.get("chamber") == "Executive" and r.get("agency") else (mc.get(" ".join(norm(r.get("_official") or r["politician"]))) or mc.get(" ".join(norm(r["politician"])), []))
                 sic, desc = sics.get(r["ticker"], (None, None))
                 r["committees"], r["industry"] = cms, desc
                 r["oversees"] = oversight(cms, sic)
+            for r in rows:  # one display name per person across sources (official Congress name)
+                if r.get("_official"): r["politician"] = r.pop("_official")
         json.dump(rows, open(f"{out}/{name}.json", "w"), separators=(",", ":"))
     json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}, open(f"{out}/meta.json", "w"))
     print("exported")
