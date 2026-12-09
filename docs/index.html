@@ -334,10 +334,10 @@ const pkey=n=>{const w=String(n||"").toLowerCase().replace(/,.*$/,"").replace(/[
 const isBuy=t=>/purch|buy/i.test(t||""),okT=t=>t&&!/^(NONE|N\/A|NA|-)$/i.test(t);
 const lagOf=x=>days(x.trade_date,x.disclosed_date),med=a=>{if(!a.length)return null;const b=[...a].sort((p,q)=>p-q),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
 const exD=x=>x.ret_d!=null&&x.spy_d!=null?x.ret_d-x.spy_d:null;let LAG={};
-function lagMap(){const m={};D.congress.forEach(x=>{const l=lagOf(x);if(l!=null&&l>=0)(m[pkey(x.politician)]??=[]).push(l)});LAG={};for(const k in m)LAG[k]=med(m[k])}
+function lagMap(){const m={};D.congress.forEach(x=>{const l=lagOf(x);if(l!=null&&l>=0&&l<=365)(m[pkey(x.politician)]??=[]).push(l)});LAG={};for(const k in m)LAG[k]=med(m[k])}
 const speedTag=l=>l==null?"":l<=7?`<span style="color:var(--up)">⚡ ~${Math.round(l)}d to report</span>`:l>45?`<span style="color:var(--down)">🐢 ~${Math.round(l)}d to report</span>`:`<span>⏱️ ~${Math.round(l)}d to report</span>`;
 function speedData(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
- const B=D.congress.filter(x=>!x._dup&&isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0&&(!cut||x.disclosed_date>=cut));
+ const B=D.congress.filter(x=>!x._dup&&isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0&&lagOf(x)<=365&&(!cut||x.disclosed_date>=cut));
  const bk=[[0,7,"All ≤ 7 days",2],...[0,1,2,3,4,5,6,7].map(d=>[d,d,d===0?"Same day":d+" day"+(d>1?"s":""),1]),[8,14,"8–14 days"],[15,30,"15–30 days"],[31,45,"31–45 days"],[46,1e9,"45+ (late)"]].map(([lo,hi,l,sub])=>{const r=B.filter(x=>lagOf(x)>=lo&&lagOf(x)<=hi);
   return{l,sub,n:r.length,ex:r.length?r.reduce((a,x)=>a+exD(x),0)/r.length:null,beat:r.length?r.filter(x=>exD(x)>0).length/r.length:null,mx:med(r.map(exD))}});
  const P={};B.forEach(x=>{(P[pkey(x.politician)]??={name:x.politician,f:x,b:[]}).b.push(x)});
@@ -361,7 +361,7 @@ const clLag=c=>med(c.buys.map(lagOf).filter(v=>v!=null&&v>=0));
 let REL={};
 function scoreAll(){const P={};D.congress.forEach(x=>{if(!x._dup&&isBuy(x.type)&&exD(x)!=null&&lagOf(x)!=null&&lagOf(x)>=0)(P[pkey(x.politician)]??=[]).push(x)});REL={};
  for(const k in P){const b=P[k],n=b.length;if(n<3)continue;const w=b.filter(x=>exD(x)>0).length,ph=w/n,z=1.28,wl=(ph+z*z/(2*n)-z*Math.sqrt(ph*(1-ph)/n+z*z/(4*n*n)))/(1+z*z/n),fast=b.filter(x=>lagOf(x)<=14).length/n;
-  REL[k]={rel:Math.round(100*(0.6*wl+0.4*fast)),n,beat:w,ex:b.reduce((a,x)=>a+exD(x),0)/n}}
+  REL[k]={rel:Math.round(100*(0.6*wl+0.4*fast)),n,beat:w,ex:b.reduce((a,x)=>a+cap(exD(x)),0)/n}}
  D.congress.forEach(x=>{if(!isBuy(x.type)||!okT(x.ticker)){delete x._sc;return}const l=lagOf(x),c=x._cl!=null?D.clusters[x._cl]:null,r=REL[pkey(x.politician)];
   const parts={cluster:c?Math.round(Math.min(25,20+(c.n-3)*2.5)):0,pac:x.pac_total?20:0,speed:l==null||l<0?0:l<=7?20:l<=14?15:l<=30?8:l<=45?4:0,track:r?Math.round(r.rel*.25):12,repeat:x._prior?10:0};
   x._parts=parts;x._sc=Math.round(Object.values(parts).reduce((a,v)=>a+v,0))});
@@ -414,7 +414,8 @@ const LAB={clu:["👥 In a cluster",x=>x._cl!=null],f7:["⚡ Reported ≤7d",x=>
 const LABP=[["clu,f14","👥+⚡ Cluster + fast"],["clu,slow","👥+🐢 Cluster + slow"],["clu,pac","👥+💰 Cluster + PAC"],["rel,f7","🧭+⚡ Reliable + fast"],["pac,f14","💰+⏱️ PAC + fast"]];
 function labRows(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"",on=[...(S.lab||[])];
  return D.congress.filter(x=>isBuy(x.type)&&okT(x.ticker)&&(!cut||(x.disclosed_date||"")>=cut)&&on.every(k=>LAB[k][1](x))).sort((a,b)=>(b.disclosed_date||"")>(a.disclosed_date||"")?1:-1)}
-function grp(rows){const r=rows.filter(x=>!x._dup).map(exD).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
+const cap=v=>v==null?v:Math.max(-1,Math.min(1,v));
+function grp(rows){const r=rows.filter(x=>!x._dup).map(exD).map(cap).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
 function insights(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
  const C=D.congress.filter(x=>!cut||(x.disclosed_date||"")>=cut),B=C.filter(x=>isBuy(x.type)),Sl=C.filter(x=>isSell(x.type)),mx=x=>x.amount_max||0;
  return{all:grp(B),sales:grp(Sl),pac:grp(B.filter(x=>x.pac_total)),clu:grp(B.filter(x=>x._cl!=null)),noclu:grp(B.filter(x=>x._cl==null)),
@@ -451,7 +452,7 @@ function dbl(){const m={};
  D.congress.forEach(x=>{if(!isBuy(x.type)||!m[x.ticker])return;const o=m[x.ticker];o.mem.add(x.politician);o.cmin+=x.amount_min||0;o.cmax+=x.amount_max||0;o.ct.push(x)});
  return Object.values(m).filter(o=>o.mem.size).map(o=>({...o,score:o.ins.size+o.mem.size*2})).sort((a,b)=>b.score-a.score||b.iv-a.iv)}
 function kpis(){
- const b=D.insiders.filter(x=>x.direction==="buy"),s=D.insiders.filter(x=>x.direction==="sell");
+ const b=D.insiders.filter(x=>x.direction==="buy"&&!x.suspect),s=D.insiders.filter(x=>x.direction==="sell"&&!x.suspect);
  const bv=b.reduce((a,x)=>a+x.value,0),sv=s.reduce((a,x)=>a+x.value,0);
  $("#k1").textContent=money(bv);$("#k1s").textContent=b.length+" purchases";
  $("#k2").textContent=money(sv);$("#k2s").textContent=s.length+" sales";
@@ -459,7 +460,7 @@ function kpis(){
  const t=D.top[0];if(t){$("#k4").textContent=t.ticker||"—";$("#k4s").textContent=t.insiders+" insiders · "+money(t.total)}
 }
 function chart(){
- const m={};D.insiders.forEach(x=>{const d=x.filed_date;if(!d)return;m[d]??={b:0,s:0};x.direction==="buy"?m[d].b+=x.value:m[d].s+=x.value});
+ const m={};D.insiders.forEach(x=>{const d=x.filed_date;if(!d||x.suspect)return;m[d]??={b:0,s:0};x.direction==="buy"?m[d].b+=x.value:m[d].s+=x.value});
  const days=Object.keys(m).sort().slice(-14);
  if(!days.length){$("#chart").innerHTML='<div style="color:var(--dim);font-size:13px;margin:auto">Chart appears after the first data pull.</div>';return}
  const mx=Math.max(...days.map(d=>Math.max(m[d].b,m[d].s)),1);
@@ -651,7 +652,7 @@ function render(){
    <div class="meta"><span class="pill n">⚡ Both buying</span><span>${x.it.length+x.ct.length} purchases</span></div>
    <div class="amt"><span class="pill n">⚡ Both</span><b class="up">${money(x.iv)}</b><span>insiders · +${money(x.cmin)}–${money(x.cmax)} Congress</span></div></div>`}
   if(S.view==="insiders"){const up=x.direction==="buy",c=up?"up":"down",p=`<span class="pill ${c}">${up?"▲ Buy":"▼ Sell"}</span>`;
-   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:var(--gold);background:rgba(245,194,107,.12)">🌙 After hours</span>':""}<span>${nice(x.issuer)}</span></div>
+   return `<div class="row ${x.value>=1e6?"big":""}" ${d}>${av(x.ticker)}<div class="who"><b data-t="${esc(x.ticker)}">${esc(x.ticker||"—")}</b>${rpt(x)}${ah(x)?'<span class="rep" style="display:inline-block;color:var(--gold);background:rgba(245,194,107,.12)">🌙 After hours</span>':""}${x.suspect?'<span class="rep" style="color:var(--down);background:var(--downbg)" title="Price or size looks like a filing error; excluded from totals">⚠️ check filing</span>':""}<span>${nice(x.issuer)}</span></div>
    <div class="person">${nice(x.owner)}<br><small>${nice(x.role)||"Insider"}</small></div>
    <div class="meta">${p}${up&&x._sc!=null?scPill(x._sc):""}<span>${up?`Bought ${md(x.trade_date)} · ${heldTxt(x)}`:`Sold ${md(x.trade_date)} · ${ownTxt(x)||"filed "+ago(x.filed_date)}`}</span></div>
    <div class="amt">${p}<b class="${c}">${money(x.value)}</b><span>${(+x.shares).toLocaleString()} sh @ $${(+x.price).toFixed(2)}</span><br><a class="src" href="${esc(x.url)}" target="_blank" rel="noopener">SEC filing</a></div></div>`}

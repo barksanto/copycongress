@@ -367,17 +367,24 @@ def ingest_fec(max_calls=500, budget_s=600):
           c.execute("SELECT COUNT(*) FROM fec_pac WHERE verified IS NULL").fetchone()[0], "awaiting re-check")
 
 # ---------- Prices: return since each trade (free Yahoo chart API, Stooq fallback) ----------
+def sane(ser):
+    """Reject series with an impossible one-day jump (unadjusted split or bad data) instead of reporting fake returns."""
+    v = [ser[k] for k in sorted(ser)]
+    if any(b / a > 1.75 or b / a < 0.25 for a, b in zip(v, v[1:]) if a): return {}
+    return ser
+
 def series(t):
     """Daily closes {YYYY-MM-DD: close} for ~2 years."""
     try:
         d = json.loads(get(f"https://query1.finance.yahoo.com/v8/finance/chart/{t.replace('.', '-')}?range=2y&interval=1d",
                            {"User-Agent": "Mozilla/5.0"}))["chart"]["result"][0]
-        return {dt.datetime.utcfromtimestamp(ts).date().isoformat(): c
-                for ts, c in zip(d["timestamp"], d["indicators"]["quote"][0]["close"]) if c}
+        closes = ((d["indicators"].get("adjclose") or [{}])[0].get("adjclose")) or d["indicators"]["quote"][0]["close"]  # split-adjusted
+        out = {dt.datetime.utcfromtimestamp(ts).date().isoformat(): c for ts, c in zip(d["timestamp"], closes) if c}
+        return sane(out)
     except Exception:
         try:
             rows = get(f"https://stooq.com/q/d/l/?s={t.lower().replace('.', '-')}.us&i=d").decode().splitlines()[1:]
-            return {r.split(",")[0]: float(r.split(",")[4]) for r in rows[-520:] if r.count(",") >= 4}
+            return sane({r.split(",")[0]: float(r.split(",")[4]) for r in rows[-520:] if r.count(",") >= 4})
         except Exception: return {}
 
 def ingest_prices():
@@ -392,7 +399,8 @@ def ingest_prices():
     for t, dates in need.items():
         time.sleep(0.3)
         ser = series(t)
-        if not ser: continue
+        if not ser:
+            c.execute("DELETE FROM px WHERE ticker=?", (t,)); continue
         days = sorted(ser); ok += 1
         keep = [d for d in days if d >= f"{dt.date.today().year - 1}-01-01"]
         if keep:
@@ -442,7 +450,7 @@ QUERIES = {
     "insiders": ("SELECT ticker,issuer,owner,role,direction,shares,price,value,trade_date,filed_date,url,owned_after,filed_at "
                  "FROM insider_trades WHERE direction IN ('buy','sell') ORDER BY filed_date DESC, value DESC LIMIT 3000"),
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
-                 "WHERE direction='buy' AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
+                 "WHERE direction='buy' AND value < 1e9 AND price <= 5000 AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
     "congress": ("SELECT politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url,agency,title "
                  "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 6000"),
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
@@ -460,6 +468,8 @@ def export(out="docs/data", keep_days=90):
     for name, sql in QUERIES.items():
         rows = [dict(r) for r in c.execute(sql)]
         if name == "insiders":
+            for r in rows:
+                if r["value"] >= 1e9 or r["price"] > 5000: r["suspect"] = 1
             seen = set(); rows[:] = [r for r in rows if not ((k := (r["owner"], r["ticker"], r["trade_date"], r["shares"], r["price"], r["direction"])) in seen or seen.add(k))]
         info = {n: (pa, st, di, ch) for n, pa, st, di, ch in c.execute("SELECT name, party, state, district, chamber FROM member_info")}
         if name == "house-filings":
