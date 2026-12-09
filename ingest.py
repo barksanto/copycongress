@@ -47,7 +47,7 @@ def db():
     for tbl, col in [("insider_trades", "owned_after REAL"), ("insider_trades", "filed_at TEXT"),
                      ("congress_trades", "agency TEXT"), ("congress_trades", "title TEXT"),
                      ("ticker_sic", "title TEXT"), ("fec_pac", "verified INT"), ("fec_pac", "who TEXT"),
-                     ("member_info", "official TEXT"), ("ptr_done", "chars INT")]:
+                     ("member_info", "official TEXT"), ("ptr_done", "chars INT"), ("ptr_done", "hits INT")]:
         try: c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col}")
         except sqlite3.OperationalError: pass
     c.execute("CREATE TABLE IF NOT EXISTS exec_filings(url TEXT PRIMARY KEY, name TEXT, done TEXT)")
@@ -194,13 +194,15 @@ def ingest_house_ptrs(max_docs=700):
     from pypdf import PdfReader
     c, n_docs, n_rows = db(), 0, 0
     docs = c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM house_filings h LEFT JOIN ptr_done d ON d.doc_id=h.doc_id "
-                     "WHERE d.doc_id IS NULL OR (d.n=0 AND d.chars IS NULL) ORDER BY h.filed_date").fetchall()
+                     "WHERE d.doc_id IS NULL OR (d.n=0 AND (d.chars IS NULL OR (d.chars>=200 AND d.hits IS NULL))) ORDER BY h.filed_date").fetchall()
+    samples = []
     for doc, name, filed, url in docs[:max_docs]:
         time.sleep(0.25)
         try: text = " ".join(" ".join((p.extract_text() or "").split()) for p in PdfReader(io.BytesIO(get(url))).pages)
         except Exception as e: print("ptr err", doc, e); continue
-        last = (norm(name) or [""])[-1]; k = 0
-        for i, m in enumerate(PTR.finditer(text)):
+        last = (norm(name) or [""])[-1]; k = 0; ms = list(PTR.finditer(text))
+        if not ms and len(text) >= 200 and len(samples) < 4: samples.append((doc, text[300:700]))
+        for i, m in enumerate(ms):
             if m.group("at").upper() not in ("ST", "OP"): continue
             td = dt.datetime.strptime(m.group("td"), "%m/%d/%Y").date().isoformat()
             typ = {"P": "purchase", "E": "exchange"}.get(m.group("type")[0].upper(), "sale (partial)" if "partial" in m.group("type").lower() else "sale")
@@ -214,10 +216,13 @@ def ingest_house_ptrs(max_docs=700):
                       (f"house:{doc}#{i}", name, None, "House", fix_ticker(m.group("tk")), asset + (" (options)" if m.group("at").upper() == "OP" else ""),
                        typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get((m.group("own") or "").upper(), "self"),
                        lo, hi, td, filed, url)); k += 1
-        c.execute("INSERT OR REPLACE INTO ptr_done(doc_id,n,chars) VALUES(?,?,?)", (doc, k, len(text))); c.commit()
+        c.execute("INSERT OR REPLACE INTO ptr_done(doc_id,n,chars,hits) VALUES(?,?,?,?)", (doc, k, len(text), len(ms))); c.commit()
         n_docs += 1; n_rows += k
     z = c.execute("SELECT COUNT(*), SUM(chars<200), SUM(chars>=200) FROM ptr_done WHERE n=0 AND chars IS NOT NULL").fetchone()
-    print(n_docs, "House PTRs parsed,", n_rows, "new trades | zero-trade docs:", z[0], "scanned/no text:", z[1], "has text but no match:", z[2])
+    print(n_docs, "House PTRs parsed,", n_rows, "new trades | zero-trade docs:", z[0], "scanned/no text:", z[1], "has text:", z[2])
+    z = c.execute("SELECT SUM(hits=0), SUM(hits>0) FROM ptr_done WHERE n=0 AND chars>=200").fetchone()
+    print("  of those -> regex found nothing:", z[0], "| rows found but all funds/bonds or already from API:", z[1])
+    for d_, t_ in samples: print("  unmatched sample", d_, "::", t_)
 
 # ---------- Executive branch (OGE Form 278-T, text PDFs from Integrity.gov) ----------
 OGE = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
