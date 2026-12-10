@@ -51,6 +51,9 @@ jobs:
         run: sudo apt-get install -y -qq tesseract-ocr poppler-utils > /dev/null && pip install -q opencv-python-headless numpy pillow && python ingest.py ocr
         continue-on-error: true
       - if: env.MODE == 'full'
+        run: python ingest.py scans-import
+        continue-on-error: true
+      - if: env.MODE == 'full'
         run: python ingest.py executive
         continue-on-error: true
       - if: env.MODE == 'full'

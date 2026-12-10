@@ -529,6 +529,55 @@ def ingest_ocr(max_pages=400, budget_s=1800):
     chk.pop("ocr", None)
     os.makedirs("docs/data", exist_ok=True); json.dump(chk, open("docs/data/checks.json", "w"), indent=1)
 
+AMT_TEXT = {"1,001": (1001, 15000), "15,001": (15001, 50000), "50,001": (50001, 100000), "100,001": (100001, 250000), "250,001": (250001, 500000),
+            "500,001": (500001, 1000000), "1,000,001": (1000001, 5000000), "5,000,001": (5000001, 25000000), "25,000,001": (25000001, 50000000)}
+
+def amount_from_text(t):
+    t = (t or "").replace(" ", "")
+    if "Spouse" in t or "DC" in t or t.lower().startswith("over$1,000,000"): return (1000001, None)
+    if t.lower().startswith("over$50"): return (50000001, None)
+    m = re.match(r"\$?([\d,]+)", t)
+    return AMT_TEXT.get(m.group(1)) if m else None
+
+def ingest_scans_import(path="data/scan_transcripts.json"):
+    """Trades transcribed from scanned paper filings and VERIFIED by a second independent reader (machine grid reader or a
+    second AI reading). Maps names to SEC tickers strictly, checks dates, skips anything we already have from a digital source."""
+    import grid
+    c = db()
+    try: rows = json.load(open(path))
+    except FileNotFoundError: print("no transcripts"); return
+    ct = json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()
+    titles = {v["ticker"].upper(): v["title"] for v in ct}; match = grid.build_matcher(titles)
+    st = dict(rows=len(rows), added=0, confirmed=0, not_stock=0, bad_date=0, bad_amount=0)
+    for r in rows:
+        tk = (r.get("ticker") or "").upper().replace(".", "-")
+        if tk and tk in titles:
+            m_ = match(f"{r['asset']} ({tk})")
+        else: m_ = match(r["asset"])
+        if not m_[0]: st["not_stock"] += 1; continue
+        tk = fix_ticker(m_[0][0]); title = m_[0][1]
+        if not tk: st["not_stock"] += 1; continue
+        amt = amount_from_text(r.get("amount_col"))
+        if not amt: st["bad_amount"] += 1; continue
+        filed, td, nd = r["filed"], r["date"], r.get("notified") or ""
+        lo_ok = (dt.date.fromisoformat(filed) - dt.timedelta(days=1100)).isoformat()
+        if not (lo_ok <= td <= filed) or (nd and not (td <= nd <= filed)): st["bad_date"] += 1; continue
+        typ = r["type"]; last = (norm(r["member"]) or [""])[-1]
+        dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'ocr:%'", (tk, td, typ[:4]))]
+        if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed"] += 1; continue
+        own = {"SP": "spouse", "S": "spouse", "JT": "joint", "J": "joint", "DC": "child"}.get((r.get("owner") or "").upper(), "self")
+        c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
+                     trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  (f"ocr:ai:{r['doc']}#{r['page_no']}-{r['row']}", r["member"], None, r["kind"].title(), tk, title.title()[:80], typ, own,
+                   amt[0], amt[1], td, filed, r["url"]))
+        st["added"] += 1
+    c.commit()
+    print(f"SCAN TRANSCRIPTS: {st['rows']} verified rows -> {st['added']} trades added | {st['confirmed']} already in our data (independent confirmation) | "
+          f"skipped: {st['not_stock']} not a listed stock, {st['bad_date']} bad dates, {st['bad_amount']} unreadable amount")
+    try: chk = json.load(open("docs/data/checks.json"))
+    except Exception: chk = {}
+    chk["scan_transcripts"] = st; json.dump(chk, open("docs/data/checks.json", "w"), indent=1)
+
 def ingest_exec(days=200, max_pdfs=60):
     from pypdf import PdfReader
     c, recs, start = db(), [], 0
@@ -877,8 +926,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()
