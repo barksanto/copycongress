@@ -199,43 +199,60 @@ def ingest_house_index(year):
     c.commit(); print(n, "House PTR filings")
 
 # ---------- House PTR PDFs (official, full-year backfill) ----------
-PTR = re.compile(r"(?:(?P<own>SP|JT|DC)\s+)?(?P<asset>[A-Z][^()\[\]]{2,120}?)\s*\((?P<tk>[A-Z][A-Z.\-]{0,5})\)\s*\[(?P<at>[A-Z]{2})\]\s*"
+PTR = re.compile(r"(?:(?P<own>SP|JT|DC)\s+)?(?P<asset>[A-Z][^()\[\]]{2,120}?)\s*(?:\((?P<tk>[A-Z][A-Z.\-]{0,5})\)\s*)?\[(?P<at>[A-Z]{2})\]\s*"
                  r"(?P<type>P|S(?:\s*\(partial\))?|E)\s+(?P<td>\d\d/\d\d/\d{4})\s*(?P<nd>\d\d/\d\d/\d{4})\s*"
                  r"\$(?P<lo>[\d,]+)\s*-\s*\$(?P<hi>[\d,]+)", re.I)
 
 def ingest_house_ptrs(max_docs=700):
     from pypdf import PdfReader
+    import grid
     c, n_docs, n_rows = db(), 0, 0
+    try: c.execute("ALTER TABLE ptr_done ADD COLUMN v INT")
+    except sqlite3.OperationalError: pass
     docs = c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM house_filings h LEFT JOIN ptr_done d ON d.doc_id=h.doc_id "
-                     "WHERE d.doc_id IS NULL OR (d.n=0 AND (d.chars IS NULL OR (d.chars>=200 AND d.hits IS NULL))) ORDER BY h.filed_date").fetchall()
-    samples = []
+                     "WHERE d.doc_id IS NULL OR (d.chars>=200 AND IFNULL(d.v,1)<2) OR (d.n=0 AND d.chars IS NULL) ORDER BY h.filed_date").fetchall()
+    samples, named, unnamed = [], 0, []
+    titles = {v_["ticker"].upper(): v_["title"] for v_ in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
+    match = grid.build_matcher(titles)
+    NOT_STOCK = re.compile(r"\b(PUT|CALL|PFD|PREFERRED|PREF|HYBRID|PERPETUAL|NOTES?|BONDS?|DEBENTURES?|WARRANTS?|RIGHTS|UNITS?)\b|%", re.I)
     for doc, name, filed, url in docs[:max_docs]:
         time.sleep(0.25)
         try: text = " ".join(" ".join((p.extract_text() or "").split()) for p in PdfReader(io.BytesIO(get(url))).pages)
         except Exception as e: print("ptr err", doc, e); continue
         last = (norm(name) or [""])[-1]; k = 0; ms = list(PTR.finditer(text))
+        c.execute("DELETE FROM congress_trades WHERE id LIKE ?", (f"house:{doc}#%",))  # re-parse replaces this filing's rows, never adds a second copy
         if not ms and len(text) >= 200 and len(samples) < 4: samples.append((doc, text[300:700]))
         for i, m in enumerate(ms):
             if m.group("at").upper() not in ("ST", "OP"): continue
+            tk = m.group("tk")
+            if not tk:  # no ticker printed: accept only a strict, unique match of the company name to an SEC-listed company
+                if m.group("at").upper() != "ST": continue
+                nm_ = re.split(r"(?:Filing Status|Description|Subholding Of|Location|Comments?)\s*:.*?(?=[A-Z][a-z]|$)", m.group("asset"))[-1]
+                nm_ = re.sub(r"^.*?\b(?:SP|JT|DC)\s+", "", nm_).strip()
+                if NOT_STOCK.search(nm_): continue
+                hit = match(nm_)[0]
+                if not hit: unnamed.append(nm_[:50]); continue
+                tk = hit[0]; named += 1
             td = dt.datetime.strptime(m.group("td"), "%m/%d/%Y").date().isoformat()
             typ = {"P": "purchase", "E": "exchange"}.get(m.group("type")[0].upper(), "sale (partial)" if "partial" in m.group("type").lower() else "sale")
             dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'house:%'",
-                                           (m.group("tk"), td, typ[:4]))]
+                                           (tk, td, typ[:4]))]
             if any((norm(p) or [""])[-1] == last for p in dup): continue  # already have it from the API
             lo, hi = (float(m.group(x).replace(",", "")) for x in ("lo", "hi"))
             asset = re.sub(r"^.*?(?:SP|JT|DC)\s+", "", m.group("asset")).strip()[-80:]
             c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
                          trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                      (f"house:{doc}#{i}", name, None, "House", fix_ticker(m.group("tk")), asset + (" (options)" if m.group("at").upper() == "OP" else ""),
-                       typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get((m.group("own") or "").upper(), "self"),
+                      (f"house:{doc}#{i}", name, None, "House", fix_ticker(tk), asset + (" (options)" if m.group("at").upper() == "OP" else ""),
+                       typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get((m.group("own") or (re.findall(r"\b(SP|JT|DC)\s+(?=[A-Z])", m.group("asset")) or [""])[-1]).upper(), "self"),
                        lo, hi, td, filed, url)); k += 1
-        c.execute("INSERT OR REPLACE INTO ptr_done(doc_id,n,chars,hits) VALUES(?,?,?,?)", (doc, k, len(text), len(ms))); c.commit()
+        c.execute("INSERT OR REPLACE INTO ptr_done(doc_id,n,chars,hits,v) VALUES(?,?,?,?,2)", (doc, k, len(text), len(ms))); c.commit()
         n_docs += 1; n_rows += k
     z = c.execute("SELECT COUNT(*), SUM(chars<200), SUM(chars>=200) FROM ptr_done WHERE n=0 AND chars IS NOT NULL").fetchone()
     print(n_docs, "House PTRs parsed,", n_rows, "new trades | zero-trade docs:", z[0], "scanned/no text:", z[1], "has text:", z[2])
     z = c.execute("SELECT SUM(hits=0), SUM(hits>0) FROM ptr_done WHERE n=0 AND chars>=200").fetchone()
     print("  of those -> regex found nothing:", z[0], "| rows found but all funds/bonds or already from API:", z[1])
     for d_, t_ in samples: print("  unmatched sample", d_, "::", t_)
+    print(f"  ticker-less stock rows matched by company name: {named} | not matched (skipped): {len(unnamed)}", sorted(set(unnamed))[:25])
 
 # ---------- Executive branch (OGE Form 278-T, text PDFs from Integrity.gov) ----------
 OGE = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
