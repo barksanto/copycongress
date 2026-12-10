@@ -240,7 +240,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
  .hero{padding-top:22px}.kpi{padding:14px;border-radius:16px}
 }
 @media(min-width:701px){.row .amt .pill{display:none}}
-.ocrb{font-size:11px;color:var(--mute);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}</style></head>
+.ocrb{font-size:11px;color:var(--mute);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}.mini{width:100%;font-size:12.5px;border-collapse:collapse;margin-top:6px}.mini th,.mini td{padding:4px 6px;text-align:left;border-top:1px solid var(--line)}.mini th{color:var(--mute);font-weight:500}</style></head>
 <body>
 <div id="gate"><form id="gf" autocomplete="on"><h1><div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#07090d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div>CopyCongress</h1>
  <p>Private preview. Sign in to continue.</p><input id="gu" name="username" placeholder="Username" autocomplete="username" autocapitalize="off" required>
@@ -320,7 +320,7 @@ const av=t=>`<div class="av" data-t="${esc(t)}" style="background:hsla(${hue(t)}
 const get=f=>fetch("data/"+f+".json",{cache:"no-store"}).then(r=>r.ok?r.json():[]).catch(()=>[]);
 
 async function boot(){
- [D.insiders,D.top,D.congress,D.house,D.meta]=await Promise.all(["insiders","top-buys","congress","house-filings","meta"].map(get));
+ [D.insiders,D.top,D.congress,D.house,D.meta,D.paper]=await Promise.all(["insiders","top-buys","congress","house-filings","meta","paperlog"].map(get));
  if(D.meta?.updated){const d=new Date(D.meta.updated);$("#upd").textContent="Updated "+d.toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
  else $("#upd").textContent="Awaiting first update";
  $("#c-insiders").textContent=D.insiders.length||"";$("#c-congress").textContent=D.congress.length||"";$("#c-house").textContent=D.house.length||"";
@@ -592,6 +592,9 @@ function render(){
   const row=(l,g,go)=>g.n>=10?`<tr${go?` data-ins="${go}" style="cursor:pointer"`:""}><td>${l}</td><td>${g.n}</td><td>${f(g)}</td><td>${bt(g)}</td></tr>`:"";
   const card=(e,t,body,go,gl)=>{const i=body.search(/\.\s/),sh=i>0?body.slice(0,i+1):body,rest=i>0?body.slice(i+2):"";return `<div class="ic"><h4>${e} ${t}</h4><p>${sh}${rest?` <button class="mlink" data-more>More ▾</button><span class="mtxt" hidden> ${rest}</span>`:""}</p>${go?`<button class="go" data-ins="${go}">${gl} →</button>`:""}</div>`},A=I.all,Sa=I.sales;
   const cards=[];
+  {const P=D.paper&&D.paper.by_rule;if(P){const lab={cluster:"👥 Group buys",fast:"⚡ Fast filers",all:"📊 All buys (baseline)"},sc=P.all?.scored||0,
+    rr=Object.keys(lab).map(k=>{const g=P[k]||{};return `<tr><td>${lab[k]}</td><td>${g.picks||0}</td><td>${g.scored>=10?`<span style="color:var(--${g.avg_vs_spy>=0?"up":"down"})">${pct(g.avg_vs_spy)}</span>`:"—"}</td><td>${g.scored>=10?Math.round(g.beat_rate*100)+"%":"—"}</td></tr>`}).join("");
+    cards.push(`<div class="ic"><h4>📒 Paper-trading log: the honest test</h4><p>Since <b>${D.paper.started?md(D.paper.started):"today"}</b>, every update records what three fixed rules would have picked, at that day's price, and scores them against the S&amp;P 500 <b>going forward only</b>. No hindsight, no tweaking. ${sc<30?"It needs a few months of data before it means anything; check back.":"If a rule can't beat the baseline here, the pattern probably isn't real."}</p><table class="mini"><tr><th>Rule</th><th>Picks</th><th>vs S&amp;P</th><th>Beat</th></tr>${rr}</table></div>`)}}
   if(Sa.n>=10)cards.push(card("📤","Their sales aren't a warning sign",Sa.ex>A.ex?`Stocks they <b>sold</b> went on to beat the S&amp;P 500 by <b>${pct(Sa.ex)}</b> on average (${bt(Sa)} of the time), <b>more than their buys did</b> (${pct(A.ex)}). In plain terms: if you had sold whenever they sold, you'd mostly have lost money. People sell for taxes, diversification, home purchases and more, so we don't treat a sale as a sell signal.`:Sa.ex>0?`Stocks they sold still beat the S&amp;P 500 by <b>${pct(Sa.ex)}</b> afterward. Their sales haven't reliably predicted drops, so we don't treat a sale as a sell signal.`:`Stocks they sold trailed the S&amp;P 500 by <b>${pct(Sa.ex)}</b> afterward in this period, so their exits have been reasonably well timed lately. Check individual "exit timing" scores before reading much into it.`));
   if(I.pac.n>=10)cards.push(card("💰","PAC-linked buys",`When a politician bought a company whose PAC also funds their campaign, those buys did <b>${pct(I.pac.ex)}</b> vs. the S&amp;P 500 and beat it <b>${bt(I.pac)}</b> of the time (${I.pac.n} buys), compared with ${pct(A.ex)} for all buys. ${I.pac.n<40?"It's a small sample, so treat it as a pattern to watch, not a rule.":""}`,"pac","See PAC-linked buys"));
   if(I.clu.n>=10)cards.push(card("👥","Cluster buying",`Buys where 3+ politicians bought the same stock within 30 days did <b>${pct(I.clu.ex)}</b> vs. the S&amp;P 500, compared with <b>${pct(I.noclu.ex)}</b> for buys outside a cluster.`,"clusters","See clusters"));

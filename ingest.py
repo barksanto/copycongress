@@ -857,6 +857,57 @@ QUERIES = {
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
 }
 
+# ---------- Paper-trading log: fixed rules written in advance, scored only going forward ----------
+PAPER_RULES = {
+    "cluster": "3+ members bought the same stock within 30 days (newest disclosure in the last 7 days)",
+    "fast": "A member bought and disclosed it within 10 days (disclosed in the last 7 days)",
+    "all": "Every congressional buy disclosed in the last 7 days (the baseline to beat)",
+}
+
+def paper_log(out="docs/data"):
+    """Once per day, record which stocks each fixed rule flags and today's price. Later runs score them vs SPY.
+    Nothing is back-filled: the log only starts the day this runs, so it can't be tuned with hindsight."""
+    c = db()
+    c.execute("CREATE TABLE IF NOT EXISTS paper_picks(day TEXT, rule TEXT, ticker TEXT, entry REAL, spy_entry REAL, PRIMARY KEY(day, rule, ticker))")
+    last_px = lambda t: c.execute("SELECT close, date FROM px WHERE ticker=? ORDER BY date DESC LIMIT 1", (t,)).fetchone()
+    today = dt.date.today().isoformat(); wk = (dt.date.today() - dt.timedelta(days=7)).isoformat(); mo = (dt.date.today() - dt.timedelta(days=37)).isoformat()
+    spy = last_px("SPY")
+    if spy and not c.execute("SELECT 1 FROM paper_picks WHERE day=? LIMIT 1", (today,)).fetchone():
+        buys = c.execute("SELECT politician, ticker, trade_date, disclosed_date FROM congress_trades WHERE ticker IS NOT NULL AND type LIKE 'purc%' AND disclosed_date>=?", (mo,)).fetchall()
+        picks = {"all": set(), "fast": set(), "cluster": set()}
+        by = {}
+        for p, tk, td, dd in buys:
+            if dd >= wk:
+                picks["all"].add(tk)
+                try:
+                    if (dt.date.fromisoformat(dd) - dt.date.fromisoformat(td)).days <= 10: picks["fast"].add(tk)
+                except Exception: pass
+            by.setdefault(tk, []).append(((norm(p) or [""])[-1], td, dd))
+        for tk, v in by.items():
+            v.sort(key=lambda x: x[1])
+            for x in v:
+                win = {w[0] for w in v if 0 <= (dt.date.fromisoformat(w[1]) - dt.date.fromisoformat(x[1])).days <= 30}
+                if len(win) >= 3 and max(w[2] for w in v) >= wk: picks["cluster"].add(tk); break
+        n = 0
+        for rule, tks in picks.items():
+            for tk in tks:
+                p = last_px(tk)
+                if p: c.execute("INSERT OR IGNORE INTO paper_picks VALUES(?,?,?,?,?)", (today, rule, tk, p[0], spy[0])); n += 1
+        c.commit(); print("paper log:", n, "picks recorded for", today)
+    res = {"rules": PAPER_RULES, "started": (c.execute("SELECT MIN(day) FROM paper_picks").fetchone() or [None])[0], "by_rule": {}}
+    spy_now = spy[0] if spy else None
+    for rule in PAPER_RULES:
+        rows = c.execute("SELECT day, ticker, entry, spy_entry FROM paper_picks WHERE rule=?", (rule,)).fetchall()
+        ex = []
+        for day, tk, e, se in rows:
+            p = last_px(tk)
+            if p and e and se and spy_now and day < today: ex.append((p[0] / e - 1) - (spy_now / se - 1))
+        ex.sort()
+        res["by_rule"][rule] = {"picks": len(rows), "scored": len(ex), "avg_vs_spy": round(sum(ex) / len(ex), 4) if ex else None,
+                                "median_vs_spy": round(ex[len(ex) // 2], 4) if ex else None, "beat_rate": round(sum(x > 0 for x in ex) / len(ex), 3) if ex else None,
+                                "days": len({r[0] for r in rows})}
+    json.dump(res, open(f"{out}/paperlog.json", "w"), indent=1)
+
 def export(out="docs/data", keep_days=90):
     c = db(); c.row_factory = sqlite3.Row
     cutoff = (dt.date.today() - dt.timedelta(days=keep_days)).isoformat()
@@ -941,6 +992,8 @@ def export(out="docs/data", keep_days=90):
             for r in rows:  # one display name per person across sources (official Congress name)
                 if r.get("_official"): r["politician"] = r.pop("_official")
         json.dump(rows, open(f"{out}/{name}.json", "w"), separators=(",", ":"))
+    try: paper_log(out)
+    except Exception as e: print("paper log err", e)
     json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}, open(f"{out}/meta.json", "w"))
     print("exported")
 
