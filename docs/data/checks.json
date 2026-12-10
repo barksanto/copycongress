@@ -1,0 +1,17 @@
+{
+ "when": "2026-12-10 12:34 UTC",
+ "read": 249,
+ "trades": 721,
+ "dup": 18,
+ "disagree": 41,
+ "empty": 0,
+ "rejected": 71,
+ "listed": 320,
+ "paper": 30,
+ "audit_checked": 65,
+ "audit_matched": 65,
+ "audit_fails": [],
+ "api_senate": 27,
+ "api_found_in_official": 24,
+ "held_for_review": 109
+}
