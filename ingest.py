@@ -549,7 +549,9 @@ def ingest_scans_import(path="data/scan_transcripts.json"):
     ct = json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()
     titles = {v["ticker"].upper(): v["title"] for v in ct}; match = grid.build_matcher(titles)
     st = dict(rows=len(rows), added=0, confirmed=0, not_stock=0, bad_date=0, bad_amount=0)
+    NOT_STOCK = re.compile(r"\b(PUT|CALL|PFD|PREFERRED|PREF|HYBRID|PERPETUAL|NOTES?|BONDS?|DEBENTURES?|WARRANTS?|RIGHTS|UNITS?|FLEX|EXP)\b|%|\d+\.\d+", re.I)
     for r in rows:
+        if NOT_STOCK.search(r.get("asset") or ""): st["not_stock"] += 1; continue  # options, preferreds, bonds: never count as the common stock
         tk = (r.get("ticker") or "").upper().replace(".", "-")
         if tk and tk in titles:
             m_ = match(f"{r['asset']} ({tk})")
