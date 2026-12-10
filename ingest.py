@@ -511,8 +511,8 @@ def ingest_ocr(max_pages=400, budget_s=1800):
             td, nd = ra["date"], ra.get("notified")
             if not (lo_ok <= td <= filed) or (nd and not (td <= nd <= filed)): st["bad_date"] += 1; continue
             lo, hi = ra["amount"]; typ = ra["type"]
-            dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'ocr:%'", (tk, td, typ[:4]))]
-            if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed"] += 1; continue  # a digital source already has it: independent confirmation
+            dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND (id NOT LIKE 'ocr:%' OR id LIKE 'ocr:ai:%')", (tk, td, typ[:4]))]
+            if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed"] += 1; continue  # already have it (digital source or verified transcription)
             c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
                          trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                       (f"ocr:{kind}:{doc}#{i}", name, None, kind.title(), tk, title.title()[:80], typ, ra["owner"], lo, hi, td, filed, url)); k += 1
@@ -563,8 +563,10 @@ def ingest_scans_import(path="data/scan_transcripts.json"):
         lo_ok = (dt.date.fromisoformat(filed) - dt.timedelta(days=1100)).isoformat()
         if not (lo_ok <= td <= filed) or (nd and not (td <= nd <= filed)): st["bad_date"] += 1; continue
         typ = r["type"]; last = (norm(r["member"]) or [""])[-1]
-        dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'ocr:%'", (tk, td, typ[:4]))]
-        if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed"] += 1; continue
+        dups = [(i_, p) for i_, p in c.execute("SELECT id, politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'ocr:ai:%'", (tk, td, typ[:4])) if (norm(p) or [""])[-1] == last]
+        if any(not i_.startswith("ocr:") for i_, _ in dups): st["confirmed"] += 1; continue  # a digital source already has it
+        for i_, _ in dups[:1]:  # the machine scan reader already added it: replace with the verified copy (never both)
+            c.execute("DELETE FROM congress_trades WHERE id=?", (i_,)); st["replaced_machine"] = st.get("replaced_machine", 0) + 1
         own = {"SP": "spouse", "S": "spouse", "JT": "joint", "J": "joint", "DC": "child"}.get((r.get("owner") or "").upper(), "self")
         c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
                      trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
