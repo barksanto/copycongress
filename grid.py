@@ -53,9 +53,12 @@ def read_page(gray, kind, scale=1.0, thresh="otsu"):
     while i >= 0 and cols[i][1] - cols[i][0] > 1.45 * aw and len(date_c) < 2: date_c.insert(0, cols[i]); i -= 1
     type_c = []
     while i >= 0 and cols[i][1] - cols[i][0] <= 1.45 * aw and len(type_c) < 5: type_c.insert(0, cols[i]); i -= 1
-    if not date_c or len(type_c) not in (3, 4): return [], f"layout not recognized ({len(date_c)} date cols, {len(type_c)} type cols)"
+    if not date_c or len(type_c) not in (3, 4, 5): return [], f"layout not recognized ({len(date_c)} date cols, {len(type_c)} type cols)"
     ndate, nt = len(date_c), len(type_c)
     types = HOUSE_TYPE if nt == 4 else SENATE_TYPE
+    partial_c = None
+    if nt == 5:  # attachment layout: Purchase | Sale | Exchange | Cap gains > $200 | Partial transaction
+        partial_c = type_c[4]; type_c = type_c[:3]
     left = (xs[0], type_c[0][0])  # owner + asset text lives left of the type boxes
     # header bottom: first strong horizontal line below the label row
     horiz = cv2.morphologyEx(bw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(40, bw.shape[1] // 25), 1)))
@@ -122,6 +125,7 @@ def read_page(gray, kind, scale=1.0, thresh="otsu"):
         if not tdate: continue
         ndate_ = rd(date_c[1], ly0, ly1) if ndate == 2 else None
         ti, tv = pick(type_c, y0, y1); ai, av = pick(amt_c, y0, y1)
+        if partial_c is not None and ti == 1 and ink(partial_c, y0, y1) - float(np.median(tv)) >= 0.012: ti = 2  # partial sale
         crop = lambda c: cv2.copyMakeBorder(gray[max(y0, ly0 - 8):min(y1, ly1 + 8), c[0] + 4:c[1] - 4], 8, 8, 8, 8, cv2.BORDER_CONSTANT, value=255)
         txt = " ".join(tess(crop(asset_c), 7).split())
         own = ""
@@ -136,7 +140,7 @@ def read_page(gray, kind, scale=1.0, thresh="otsu"):
         if kind == "senate":
             txt = re.sub(r"^[\W\d]*(?=\()", "", txt); m = re.match(r"^\((S|J|DC)\)\s*", txt); own = m.group(1) if m else ""; txt = txt[m.end():] if m else txt
         own = {"SP": "spouse", "S": "spouse", "JT": "joint", "J": "joint", "DC": "child", "": "self"}.get(own)  # None = unreadable owner
-        out.append({"y": cy / scale, "rowh": th * 2.2 / scale, "date": tdate, "notified": ndate_, "type": types[ti] if ti is not None else None, "amount": amts[ai] if ai is not None else None,
+        out.append({"y": cy / scale, "rowh": th * 2.2 / scale, "date": tdate, "notified": ndate_, "type": (HOUSE_TYPE[2] if partial_c is not None and ti == 2 else types[ti]) if ti is not None else None, "amount": amts[ai] if ai is not None else None,
                     "asset": txt, "owner": own,
                     "why": "owner unreadable" if own is None else None if ti is not None and ai is not None else f"unclear marks type={[round(x,3) for x in tv]} amt={[round(x,3) for x in av]}"})
     return out, f"{len(cols)} cols, {len(lines)} text lines, {len(out)} dated rows"
