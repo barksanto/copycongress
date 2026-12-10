@@ -280,8 +280,10 @@ def efd_rows_tree(page):
         def handle_starttag(s, t, a):
             if t == "tr": s.row = []
             elif t == "td" and s.row is not None: s.cell = []
+            elif s.cell is not None: s.cell.append(" ")  # a tag inside a cell separates words, like reader A
         def handle_endtag(s, t):
-            if t == "td" and s.cell is not None: s.row.append(" ".join(s.cell)); s.cell = None
+            if t == "td" and s.cell is not None: s.row.append("".join(s.cell)); s.cell = None
+            elif s.cell is not None: s.cell.append(" ")
             elif t == "tr" and s.row is not None: s.rows.append(s.row); s.row = None
         def handle_data(s, d):
             if s.cell is not None: s.cell.append(d)
