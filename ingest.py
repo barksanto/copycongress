@@ -210,7 +210,8 @@ def ingest_house_ptrs(max_docs=700):
     try: c.execute("ALTER TABLE ptr_done ADD COLUMN v INT")
     except sqlite3.OperationalError: pass
     docs = c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM house_filings h LEFT JOIN ptr_done d ON d.doc_id=h.doc_id "
-                     "WHERE d.doc_id IS NULL OR (d.chars>=200 AND IFNULL(d.v,1)<2) OR (d.n=0 AND d.chars IS NULL) ORDER BY h.filed_date").fetchall()
+                     "WHERE d.doc_id IS NULL OR (IFNULL(d.v,1)<2 AND (d.chars IS NULL OR d.chars>=200)) ORDER BY h.filed_date").fetchall()
+    codes = {}
     samples, named, unnamed = [], 0, []
     titles = {v_["ticker"].upper(): v_["title"] for v_ in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
     match = grid.build_matcher(titles)
@@ -223,6 +224,7 @@ def ingest_house_ptrs(max_docs=700):
         c.execute("DELETE FROM congress_trades WHERE id LIKE ?", (f"house:{doc}#%",))  # re-parse replaces this filing's rows, never adds a second copy
         if not ms and len(text) >= 200 and len(samples) < 4: samples.append((doc, text[300:700]))
         for i, m in enumerate(ms):
+            codes[m.group("at").upper()] = codes.get(m.group("at").upper(), 0) + 1
             if m.group("at").upper() not in ("ST", "OP"): continue
             tk = m.group("tk")
             if not tk:  # no ticker printed: accept only a strict, unique match of the company name to an SEC-listed company
@@ -252,6 +254,7 @@ def ingest_house_ptrs(max_docs=700):
     z = c.execute("SELECT SUM(hits=0), SUM(hits>0) FROM ptr_done WHERE n=0 AND chars>=200").fetchone()
     print("  of those -> regex found nothing:", z[0], "| rows found but all funds/bonds or already from API:", z[1])
     for d_, t_ in samples: print("  unmatched sample", d_, "::", t_)
+    print("  asset types seen (ST=stock, OP=option, GS=gov't bond, CS=corp bond, MF=mutual fund, EF=ETF...):", dict(sorted(codes.items(), key=lambda kv: -kv[1])))
     print(f"  ticker-less stock rows matched by company name: {named} | not matched (skipped): {len(unnamed)}", sorted(set(unnamed))[:25])
 
 # ---------- Executive branch (OGE Form 278-T, text PDFs from Integrity.gov) ----------
