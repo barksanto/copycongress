@@ -225,7 +225,7 @@ def ingest_house_ptrs(max_docs=700):
         if not ms and len(text) >= 200 and len(samples) < 4: samples.append((doc, text[300:700]))
         for i, m in enumerate(ms):
             codes[m.group("at").upper()] = codes.get(m.group("at").upper(), 0) + 1
-            if m.group("at").upper() not in ("ST", "OP"): continue
+            if m.group("at").upper() not in ("ST", "OP", "EF"): continue  # stocks, options, ETFs
             tk = m.group("tk")
             if not tk:  # no ticker printed: accept only a strict, unique match of the company name to an SEC-listed company
                 if m.group("at").upper() != "ST": continue
