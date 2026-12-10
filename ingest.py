@@ -461,71 +461,72 @@ def ocr_trades(text, filed):
         out.add((tk.group(1).replace(".", "-"), asset, typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get(own, "self"), lo, hi, td))
     return out
 
-def ingest_ocr(max_docs=60, budget_s=1200):
-    import tempfile, subprocess, shutil
-    if not shutil.which("tesseract"): sys.exit("tesseract not installed")
+def ingest_ocr(max_pages=400, budget_s=1800):
+    """Scanned paper filings (House hand-delivered PTRs + Senate paper PTRs), read by the checkbox-grid reader in grid.py.
+    A trade is kept only if: two independent passes read the same row (date, type, amount, owner), both passes' company
+    names map to the SAME SEC-listed ticker, dates are sane, and the trade isn't already in the data from a digital source."""
+    import tempfile, subprocess, shutil, grid, cv2
     t0, c = time.time(), db()
-    c.execute("CREATE TABLE IF NOT EXISTS ocr_done(doc TEXT PRIMARY KEY, n INT, note TEXT)")
-    c.execute("CREATE TABLE IF NOT EXISTS ocr_text(doc TEXT PRIMARY KEY, a TEXT, b TEXT)")  # keep the raw OCR so the row reader can be improved without re-scanning
-    c.execute("DELETE FROM ocr_done WHERE n=0 AND doc NOT IN (SELECT doc FROM ocr_text)"); c.commit()
+    c.execute("CREATE TABLE IF NOT EXISTS scan_done(doc TEXT PRIMARY KEY, n INT, note TEXT)")
     ct = json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()
-    titles = {v["ticker"].upper(): v["title"] for v in ct}
-    done = {d for (d,) in c.execute("SELECT doc FROM ocr_done")}
+    match = grid.build_matcher({v["ticker"].upper(): v["title"] for v in ct})
+    done = {d for (d,) in c.execute("SELECT doc FROM scan_done")}
     todo = [("house", d, n, f, u) for d, n, f, u in c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM ptr_done p JOIN house_filings h ON h.doc_id=p.doc_id "
                                                               "WHERE p.n=0 AND p.chars<200 ORDER BY h.filed_date DESC") if "house:" + d not in done]
     try: todo += [("senate", u, n, f, p) for u, n, f, p in c.execute("SELECT uid, name, filed, path FROM senate_paper ORDER BY filed DESC") if "senate:" + u not in done]
     except sqlite3.OperationalError: pass
-    print(len(todo), "scanned filings waiting for OCR")
-    st = {"read": 0, "trades": 0, "confirmed_by_api": 0, "readers_disagree": 0, "ticker_unknown": 0, "name_mismatch": 0, "no_rows": 0}
-    req = None
-    for kind, doc, name, filed, src in todo[:max_docs]:
-        if time.time() - t0 > budget_s: print("OCR time budget reached; rest next run"); break
-        tmp = tempfile.mkdtemp()
+    print(len(todo), "scanned filings waiting")
+    st = dict(docs=0, pages=0, rows_read=0, rows_agreed=0, trades=0, confirmed=0, no_ticker=0, ticker_differs=0, bad_date=0)
+    req, pages_used = None, 0
+    for kind, doc, name, filed, src in todo:
+        if time.time() - t0 > budget_s or pages_used >= max_pages: print("scan budget reached; rest next run"); break
+        tmp = tempfile.mkdtemp(); pages = []
         try:
             if kind == "house":
                 open(f"{tmp}/a.pdf", "wb").write(get(src))
-                subprocess.run(["pdftoppm", "-r", "300", "-gray", "-png", f"{tmp}/a.pdf", f"{tmp}/p"], check=True, timeout=180)
-                imgs = sorted(f"{tmp}/{x}" for x in os.listdir(tmp) if x.endswith(".png"))
-                url = src
+                subprocess.run(["pdftoppm", "-r", "200", "-gray", "-png", f"{tmp}/a.pdf", f"{tmp}/p"], check=True, timeout=300)
+                files = sorted(f"{tmp}/{x}" for x in os.listdir(tmp) if x.endswith(".png")); url = src
             else:
-                req = req or efd_session()
-                page = req(src)
-                srcs = re.findall(r'<img[^>]+src="([^"]+)"', page)
-                imgs = []
-                for i, s in enumerate(x for x in srcs if "static" not in x):
-                    if s.startswith("/"): s = EFD + s
-                    open(f"{tmp}/{i:03}.img", "wb").write(get(s)); imgs.append(f"{tmp}/{i:03}.img")
+                req = req or efd_session(); files = []
+                for i, s_ in enumerate(x for x in re.findall(r'<img[^>]+src="([^"]+)"', req(src)) if "static" not in x):
+                    open(f"{tmp}/{i:03}.img", "wb").write(get(s_ if s_.startswith("http") else EFD + s_)); files.append(f"{tmp}/{i:03}.img")
                 url = EFD + src
-            if not imgs: raise ValueError("no page images")
-            ta, tb = ocr_pages(imgs[:12])
-            c.execute("INSERT OR REPLACE INTO ocr_text VALUES(?,?,?)", (f"{kind}:{doc}", ta[:20000], tb[:20000]))
-            a, b = ocr_trades(ta, filed), ocr_trades(tb, filed)
+            for f_ in files:
+                g = grid.load_gray(f_)
+                if g.shape[0] > 3000: g = cv2.resize(g, None, fx=2200 / g.shape[0], fy=2200 / g.shape[0], interpolation=cv2.INTER_AREA)
+                pages.append(g)
+            agreed, s2 = grid.read_doc(pages, kind, filed)
         except Exception as e:
-            print("ocr err", kind, doc, e); shutil.rmtree(tmp, ignore_errors=True); continue
+            print("scan err", kind, doc, e); shutil.rmtree(tmp, ignore_errors=True); continue
         shutil.rmtree(tmp, ignore_errors=True)
-        both = a & b  # only rows BOTH OCR passes read identically
-        st["readers_disagree"] += len(a ^ b)
+        pages_used += len(pages); st["pages"] += len(pages); st["rows_read"] += s2["rows_a"]; st["rows_agreed"] += len(agreed)
         last, k = (norm(name) or [""])[-1], 0
-        for i, (tk, asset, typ, own, lo, hi, td) in enumerate(sorted(both)):
-            tk = fix_ticker(tk)
+        lo_ok = (dt.date.fromisoformat(filed) - dt.timedelta(days=1100)).isoformat()
+        for i, (ra, rb) in enumerate(agreed):
+            ma, mb = match(ra["asset"]), match(rb["asset"])
+            if not (ma[0] and mb[0]): st["no_ticker"] += 1; continue  # bonds, private funds, handwriting, or an unsure name
+            if ma[0][0] != mb[0][0]: st["ticker_differs"] += 1; continue
+            tk, title = ma[0]; tk = fix_ticker(tk)
             if not tk: continue
-            title = titles.get(tk.upper())
-            if not title: st["ticker_unknown"] += 1; continue  # OCR misread or not a listed stock
-            words = lambda x: {w for w in re.findall(r"[A-Z0-9]{3,}", x.upper()) if w not in OCR_STOP}
-            if not (words(asset) & words(title)): st["name_mismatch"] += 1; continue  # ticker doesn't fit the company name: likely misread
+            td, nd = ra["date"], ra.get("notified")
+            if not (lo_ok <= td <= filed) or (nd and not (td <= nd <= filed)): st["bad_date"] += 1; continue
+            lo, hi = ra["amount"]; typ = ra["type"]
             dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'ocr:%'", (tk, td, typ[:4]))]
-            if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed_by_api"] += 1; continue  # independent confirmation; already have it
+            if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed"] += 1; continue  # a digital source already has it: independent confirmation
             c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
                          trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                      (f"ocr:{kind}:{doc}#{i}", name, None, kind.title(), tk, title.title()[:80], typ, own, lo, hi, td, filed, url)); k += 1
-        if not both: st["no_rows"] += 1
-        c.execute("INSERT OR REPLACE INTO ocr_done(doc,n,note) VALUES(?,?,?)", (f"{kind}:{doc}", k, f"A={len(a)} B={len(b)} agreed={len(both)}")); c.commit()
-        st["read"] += 1; st["trades"] += k
-    print(f"OCR: read {st['read']} scanned filings -> {st['trades']} new trades | {st['confirmed_by_api']} rows matched trades we already had (independent check) | "
-          f"rejected: {st['readers_disagree']} where the two passes differed, {st['ticker_unknown']} unknown tickers, {st['name_mismatch']} ticker/name mismatch | {st['no_rows']} filings with no readable rows (handwritten or checkbox forms)")
+                      (f"ocr:{kind}:{doc}#{i}", name, None, kind.title(), tk, title.title()[:80], typ, ra["owner"], lo, hi, td, filed, url)); k += 1
+        c.execute("INSERT OR REPLACE INTO scan_done(doc,n,note) VALUES(?,?,?)", (f"{kind}:{doc}", k, json.dumps(s2))); c.commit()
+        st["docs"] += 1; st["trades"] += k
+        print(f"  {name} ({kind} {doc}): {len(pages)} pages, {s2['rows_a']} rows read, {len(agreed)} agreed, {k} trades added")
+    print(f"SCANS: {st['docs']} filings / {st['pages']} pages -> {st['trades']} new trades | {st['confirmed']} matched trades we already had (independent check) | "
+          f"dropped: {st['rows_read'] - st['rows_agreed']} rows the two passes didn't read identically, {st['no_ticker']} not a listed stock or unsure name, "
+          f"{st['ticker_differs']} passes named different companies, {st['bad_date']} bad dates")
     try: chk = json.load(open("docs/data/checks.json"))
     except Exception: chk = {}
-    chk["ocr"] = {**st, "total_ocr_trades": c.execute("SELECT COUNT(*) FROM congress_trades WHERE id LIKE 'ocr:%'").fetchone()[0]}
+    chk["scans"] = {**st, "total_scan_trades": c.execute("SELECT COUNT(*) FROM congress_trades WHERE id LIKE 'ocr:%'").fetchone()[0],
+                    "waiting": max(0, len(todo) - st["docs"])}
+    chk.pop("ocr", None)
     os.makedirs("docs/data", exist_ok=True); json.dump(chk, open("docs/data/checks.json", "w"), indent=1)
 
 def ingest_exec(days=200, max_pdfs=60):
