@@ -1,5 +1,5 @@
 {
- "when": "2026-12-10 13:49 UTC",
+ "when": "2026-12-10 14:57 UTC",
  "read": 0,
  "trades": 0,
  "dup": 0,
@@ -8,20 +8,23 @@
  "rejected": 0,
  "listed": 320,
  "paper": 30,
- "audit_checked": 458,
- "audit_matched": 458,
+ "audit_checked": 203,
+ "audit_matched": 203,
  "audit_fails": [],
  "api_senate": 27,
  "api_found_in_official": 24,
  "held_for_review": 0,
- "ocr": {
-  "read": 60,
-  "trades": 0,
-  "confirmed_by_api": 0,
-  "readers_disagree": 0,
-  "ticker_unknown": 0,
-  "name_mismatch": 0,
-  "no_rows": 60,
-  "total_ocr_trades": 0
+ "scans": {
+  "docs": 67,
+  "pages": 454,
+  "rows_read": 1002,
+  "rows_agreed": 533,
+  "trades": 147,
+  "confirmed": 0,
+  "no_ticker": 386,
+  "ticker_differs": 0,
+  "bad_date": 0,
+  "total_scan_trades": 147,
+  "waiting": 30
  }
 }
