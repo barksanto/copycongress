@@ -244,26 +244,85 @@ TX = re.compile(r"(?:^|\s)\d{1,4}\s+(?P<desc>.+?)\s+(?P<type>Purchase|Sale(?:\s*
 
 # ---------- Senate eFD (official Senate PTRs, electronic filings) ----------
 EFD = "https://efdsearch.senate.gov"
+BANDS = {(1001, 15000), (15001, 50000), (50001, 100000), (100001, 250000), (250001, 500000), (500001, 1000000),
+         (1000001, 5000000), (5000001, 25000000), (25000001, 50000000)}
 
-def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
-    import http.cookiejar, html
-    t0, c = time.time(), db()
-    c.execute("CREATE TABLE IF NOT EXISTS senate_done(uid TEXT PRIMARY KEY, n INT)")
+def efd_session():
+    import http.cookiejar
     jar = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     hdr = {"User-Agent": "Mozilla/5.0 (CopyCongress; " + UA + ")", "Referer": EFD + "/search/home/"}
     def req(path, form=None):
         data = urllib.parse.urlencode(form).encode() if form is not None else None
         with op.open(urllib.request.Request(EFD + path, data=data, headers=hdr), timeout=60) as r: return r.read().decode("utf-8", "replace")
-    tok = lambda: next((k.value for k in jar if k.name == "csrftoken"), "")
-    home = req("/search/home/")
-    m = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', home)
-    req("/search/home/", {"csrfmiddlewaretoken": m.group(1) if m else tok(), "prohibition_agreement": "1"})
+    req.tok = lambda: next((k.value for k in jar if k.name == "csrftoken"), "")
+    m = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', req("/search/home/"))
+    req("/search/home/", {"csrfmiddlewaretoken": m.group(1) if m else req.tok(), "prohibition_agreement": "1"})
+    return req
+
+def _clean(x):
+    import html
+    return " ".join(html.unescape(x).split())
+
+def efd_rows_regex(page):
+    """Reader A: regex over the HTML."""
+    out = []
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S | re.I):
+        td = [_clean(re.sub(r"<[^>]+>", " ", x)) for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S | re.I)]
+        if len(td) >= 8 and re.match(r"\d\d/\d\d/\d{4}$", td[1]): out.append(tuple(td[:8]))
+    return out
+
+def efd_rows_tree(page):
+    """Reader B: a real HTML parser, built independently of reader A. Both must agree."""
+    from html.parser import HTMLParser
+    class P(HTMLParser):
+        def __init__(s): super().__init__(convert_charrefs=False); s.rows, s.row, s.cell = [], None, None
+        def handle_starttag(s, t, a):
+            if t == "tr": s.row = []
+            elif t == "td" and s.row is not None: s.cell = []
+        def handle_endtag(s, t):
+            if t == "td" and s.cell is not None: s.row.append(" ".join(s.cell)); s.cell = None
+            elif t == "tr" and s.row is not None: s.rows.append(s.row); s.row = None
+        def handle_data(s, d):
+            if s.cell is not None: s.cell.append(d)
+        def handle_entityref(s, n): s.handle_data(f"&{n};")
+        def handle_charref(s, n): s.handle_data(f"&#{n};")
+    p = P(); p.feed(page)
+    return [tuple(_clean(c) for c in r[:8]) for r in p.rows if len(r) >= 8 and re.match(r"\d\d/\d\d/\d{4}$", _clean(r[1]))]
+
+def efd_trade(td, filed):
+    """Turn one table row into a trade, or return (None, reason). Every rule here is a sanity check."""
+    _, tdate, owner, tk, asset, atype, typ, amt = td
+    if atype not in ("Stock", "Stock Option"): return None, "not a stock"
+    if not re.match(r"^[A-Z][A-Z.\-]{0,6}$", tk): return None, "no ticker"
+    try: tdate = dt.datetime.strptime(tdate, "%m/%d/%Y").date().isoformat()
+    except ValueError: return None, "bad trade date"
+    if tdate > filed: return None, "trade date after filing date"
+    if tdate < (dt.date.fromisoformat(filed) - dt.timedelta(days=400)).isoformat(): return None, "trade over a year before filing"
+    tl = typ.lower()
+    if not tl.startswith(("purchase", "sale", "exchange")): return None, "unknown type " + typ
+    typ = "purchase" if tl.startswith("purchase") else "exchange" if tl.startswith("exchange") else "sale (partial)" if "partial" in tl else "sale"
+    am = [int(x.replace(",", "")) for x in re.findall(r"\$([\d,]+)", amt)]
+    if len(am) == 2 and tuple(am) in BANDS: lo, hi = am
+    elif len(am) == 1 and am[0] >= 1000000 and "over" in amt.lower(): lo, hi = am[0], None
+    else: return None, "amount not an official band: " + amt
+    tk = fix_ticker(tk if tk in ("BRK.B", "BF.B") else tk.replace(".", "-"))
+    if not tk: return None, "retired ticker"
+    asset = re.sub(r"\s*(Rate/Coupon|Matures|Option Type|Strike|Expires):.*$", "", asset).strip()[:80]
+    own = {"spouse": "spouse", "joint": "joint", "child": "child", "dependent child": "child"}.get(owner.lower(), "self")
+    return (tk, asset + (" (options)" if atype == "Stock Option" else ""), typ, own, lo, hi, tdate), None
+
+def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
+    t0, c = time.time(), db()
+    c.execute("CREATE TABLE IF NOT EXISTS senate_done(uid TEXT PRIMARY KEY, n INT)")
+    c.execute("CREATE TABLE IF NOT EXISTS senate_review(uid TEXT, reason TEXT, detail TEXT, PRIMARY KEY(uid, reason, detail))")
+    c.execute("CREATE TABLE IF NOT EXISTS senate_seen(last TEXT, ticker TEXT, trade_date TEXT, type4 TEXT, PRIMARY KEY(last, ticker, trade_date, type4))")
+    req = efd_session()
     reports, start = [], 0
     while True:  # list every electronic PTR since `since`
         j = json.loads(req("/search/report/data/", {"start": start, "length": 100, "report_types": "[11]", "filer_types": "[]",
                        "submitted_start_date": since + " 00:00:00", "submitted_end_date": "", "candidate_state": "", "senator_state": "",
-                       "office_id": "", "first_name": "", "last_name": "", "csrfmiddlewaretoken": tok()}))
+                       "office_id": "", "first_name": "", "last_name": "", "csrfmiddlewaretoken": req.tok()}))
         rows = j.get("data") or []
         reports += rows; start += len(rows)
         if not rows or start >= int(j.get("recordsFiltered") or 0): break
@@ -273,38 +332,76 @@ def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
         lm = re.search(r'href="(/search/view/ptr/([^/"]+)/)"', link)
         if not lm or lm.group(2) in done: continue  # paper (scanned) filings have no readable table
         todo.append((lm.group(1), lm.group(2), re.sub(r"\s+", " ", f"{first} {last}").strip(), dt.datetime.strptime(filed, "%m/%d/%Y").date().isoformat()))
-    print(len(reports), "Senate PTRs listed,", sum(1 for r in reports if "/view/paper/" in r[3]), "paper,", len(todo), "new to read")
-    strip = lambda x: html.unescape(re.sub(r"<[^>]+>", " ", x)).split()
-    n_docs = n_rows = n_dup = 0
+    paper = sum(1 for r in reports if "/view/paper/" in r[3])
+    print(len(reports), "Senate PTRs listed,", paper, "paper (scanned, not readable),", len(todo), "new to read")
+    st = {"read": 0, "trades": 0, "dup": 0, "disagree": 0, "empty": 0, "rejected": 0}
     for path, uid, name, filed in todo[:max_docs]:
         if time.time() - t0 > budget_s: print("Senate time budget reached; rest next run"); break
         time.sleep(0.4)
         try: page = req(path)
         except Exception as e: print("efd err", uid, e); continue
+        a, b = efd_rows_regex(page), efd_rows_tree(page)
+        if a != b:  # the two readers disagree: trust neither, hold the whole report for review, retry next run
+            st["disagree"] += 1
+            c.execute("INSERT OR IGNORE INTO senate_review VALUES(?,?,?)", (uid, "readers disagree", f"{name}: A={len(a)} rows, B={len(b)} rows"))
+            c.commit(); continue
+        if not a:
+            st["empty"] += 1
+            c.execute("INSERT OR IGNORE INTO senate_review VALUES(?,?,?)", (uid, "no rows in electronic report", name))
         last, k = (norm(name) or [""])[-1], 0
-        for i, tr in enumerate(re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S)):
-            td = [" ".join(strip(x)) for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
-            if len(td) < 8 or not re.match(r"\d\d/\d\d/\d{4}$", td[1]): continue
-            _, tdate, owner, tk, asset, atype, typ, amt = td[:8]
-            asset = re.sub(r"\s*(Rate/Coupon|Matures|Option Type|Strike|Expires):.*$", "", asset).strip()
-            if atype not in ("Stock", "Stock Option") or not re.match(r"^[A-Z][A-Z.\-]{0,6}$", tk): continue
-            tdate = dt.datetime.strptime(tdate, "%m/%d/%Y").date().isoformat()
-            tl = typ.lower(); typ = "purchase" if tl.startswith("purchase") else "exchange" if tl.startswith("exchange") else "sale (partial)" if "partial" in tl else "sale"
-            am = [float(x.replace(",", "")) for x in re.findall(r"\$([\d,]+)", amt)]
-            lo, hi = (am + [None, None])[:2] if am else (None, None)
-            tk = fix_ticker(tk.replace(".", "-") if tk not in ("BRK.B", "BF.B") else tk)
-            if not tk: continue
+        for i, td in enumerate(a):
+            t, why = efd_trade(td, filed)
+            if not t:
+                if why not in ("not a stock", "no ticker", "retired ticker"):
+                    st["rejected"] += 1
+                    c.execute("INSERT OR IGNORE INTO senate_review VALUES(?,?,?)", (uid, why, f"{name}: {' | '.join(td[1:])}"))
+                continue
+            tk, asset, typ, own, lo, hi, tdate = t
+            c.execute("INSERT OR IGNORE INTO senate_seen VALUES(?,?,?,?)", (last, tk, tdate, typ[:4]))
             dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'senate:%'", (tk, tdate, typ[:4]))]
-            if any((norm(p) or [""])[-1] == last for p in dup): n_dup += 1; continue  # already have it from the API
+            if any((norm(p) or [""])[-1] == last for p in dup): st["dup"] += 1; continue  # already have it from the API
             c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
                          trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                      (f"senate:{uid}#{i}", name, None, "Senate", tk, asset[:80] + (" (options)" if atype == "Stock Option" else ""), typ,
-                       {"spouse": "spouse", "joint": "joint", "child": "child", "dependent child": "child"}.get(owner.lower(), "self"),
-                       lo, hi, tdate, filed, EFD + path)); k += 1
+                      (f"senate:{uid}#{i}", name, None, "Senate", tk, asset, typ, own, lo, hi, tdate, filed, EFD + path)); k += 1
         c.execute("INSERT OR REPLACE INTO senate_done(uid,n) VALUES(?,?)", (uid, k)); c.commit()
-        n_docs += 1; n_rows += k
-    print(n_docs, "Senate PTRs read,", n_rows, "new trades,", n_dup, "skipped (already from API) | senators:",
-          c.execute("SELECT COUNT(DISTINCT politician) FROM congress_trades WHERE chamber='Senate'").fetchone()[0])
+        st["read"] += 1; st["trades"] += k
+    print(st["read"], "Senate PTRs read,", st["trades"], "new trades,", st["dup"], "already from API | readers disagreed on", st["disagree"],
+          "reports (held back) | rows rejected by sanity checks:", st["rejected"], "| empty reports:", st["empty"])
+    for r in c.execute("SELECT reason, COUNT(*), MIN(detail) FROM senate_review GROUP BY reason"): print("  review:", r)
+    st.update(listed=len(reports), paper=paper)
+    json.dump(st, open("data/senate_last.json", "w"))
+
+def senate_audit(sample=15, out="docs/data"):
+    """Independent check after each run: re-download a random sample of stored Senate trades, re-read them with
+    reader B only, and confirm every stored field matches. Also: do the API's own Senate trades show up in the official filings?"""
+    import random
+    c = db(); res = {"when": dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")}
+    try: res.update(json.load(open("data/senate_last.json")))
+    except Exception: pass
+    docs = {}
+    for rid, pol, tk, typ, own, lo, hi, td, fd, url in c.execute("SELECT id,politician,ticker,type,owner,amount_min,amount_max,trade_date,disclosed_date,url FROM congress_trades WHERE id LIKE 'senate:%'"):
+        docs.setdefault(url, []).append((rid, pol, tk, typ, own, lo, hi, td, fd))
+    pick = random.sample(sorted(docs), min(sample, len(docs)))
+    ok = bad = 0; fails = []
+    if pick:
+        req = efd_session()
+        for url in pick:
+            time.sleep(0.4)
+            try: rows = efd_rows_tree(req(url.replace(EFD, "")))
+            except Exception as e: print("audit fetch", url, e); continue
+            for rid, pol, tk, typ, own, lo, hi, td, fd in docs[url]:
+                i = int(rid.split("#")[1])
+                t, _ = efd_trade(rows[i], fd) if i < len(rows) else (None, None)
+                if t and t[0] == tk and t[2] == typ and t[3] == own and t[4] == lo and t[5] == hi and t[6] == td: ok += 1
+                else: bad += 1; fails.append(f"{pol} {tk} {td}")
+    api = c.execute("SELECT politician, ticker, trade_date, substr(type,1,4) FROM congress_trades WHERE chamber='Senate' AND id NOT LIKE 'senate:%' AND trade_date >= '2025-01-01' AND ticker IS NOT NULL").fetchall()
+    seen = {tuple(r) for r in c.execute("SELECT last, ticker, trade_date, type4 FROM senate_seen")}
+    found = sum(1 for p, tk, td, ty in api if ((norm(p) or [""])[-1], tk, td, ty) in seen)
+    res.update(audit_checked=ok + bad, audit_matched=ok, audit_fails=fails[:10], api_senate=len(api), api_found_in_official=found,
+               held_for_review=c.execute("SELECT COUNT(*) FROM senate_review").fetchone()[0])
+    print(f"AUDIT: re-read {len(pick)} reports, {ok}/{ok + bad} stored trades match the official page exactly"
+          f" | API Senate trades also found in official filings: {found}/{len(api)}" + (f" | MISMATCHES: {fails[:5]}" if bad else ""))
+    os.makedirs(out, exist_ok=True); json.dump(res, open(f"{out}/checks.json", "w"), indent=1)
 
 def ingest_exec(days=200, max_pdfs=60):
     from pypdf import PdfReader
@@ -651,8 +748,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

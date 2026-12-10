@@ -45,6 +45,9 @@ jobs:
         run: python ingest.py senate
         continue-on-error: true
       - if: env.MODE == 'full'
+        run: python ingest.py senate-audit
+        continue-on-error: true
+      - if: env.MODE == 'full'
         run: python ingest.py executive
         continue-on-error: true
       - if: env.MODE == 'full'
