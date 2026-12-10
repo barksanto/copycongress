@@ -6,7 +6,7 @@ Usage:
   python ingest.py house-index --year 2026  # free House Clerk PTR filing list (links only)
   python ingest.py export                 # write docs/data/*.json for the static site
 """
-import argparse, datetime as dt, io, json, os, re, sqlite3, sys, time, urllib.request, zipfile
+import argparse, datetime as dt, io, json, os, re, sqlite3, sys, time, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 
 DB = os.environ.get("DB_PATH", "data/trades.db")
@@ -146,6 +146,19 @@ def ingest_congress():
             print(extra or "default", "->", len(d), "rows,", sum(1 for r in d if str(r.get("chamber", "")).lower() == "senate"), "Senate")
             data += d
         except Exception as e: print("congress fetch", extra, e)
+    ids = {str(r.get("id")) for r in data}
+    for param, first in (("offset", 500), ("page", 2), ("skip", 500)):  # does the API page? keep going while pages bring new rows
+        v, got = first, 0
+        for _ in range(20):
+            try:
+                d = json.loads(get(url + f"&{param}={v}")); d = d.get("data") or d.get("results") or [] if isinstance(d, dict) else d
+            except Exception as e: print("congress page", param, v, e); break
+            new = [r for r in d if str(r.get("id")) not in ids]
+            if not new: break
+            ids |= {str(r.get("id")) for r in new}; data += new; got += len(new)
+            v += 1 if param == "page" else len(d)
+        print(f"paging by {param}: +{got} new rows")
+        if got: break
     pick = lambda r, *ks: next((r[k] for k in ks if r.get(k) not in (None, "")), None)
     num = lambda v: float(v) if v not in (None, "") else None
     c = db()
@@ -228,6 +241,70 @@ def ingest_house_ptrs(max_docs=700):
 OGE = "https://extapps2.oge.gov/201/Presiden.nsf/API.xsp/v3/rest"
 TX = re.compile(r"(?:^|\s)\d{1,4}\s+(?P<desc>.+?)\s+(?P<type>Purchase|Sale(?:\s*\((?:Partial|Full)\))?|Exchange)\s+"
                 r"(?P<date>\d{2}/\d{2}/\d{4})\s+(?:Yes|No)\s+(?:Spouse/DC\s+)?(?P<amt>\$[\d,]+\s*-\s*\$[\d,]+|Over\s+\$[\d,]+)", re.I)
+
+# ---------- Senate eFD (official Senate PTRs, electronic filings) ----------
+EFD = "https://efdsearch.senate.gov"
+
+def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
+    import http.cookiejar, html
+    t0, c = time.time(), db()
+    c.execute("CREATE TABLE IF NOT EXISTS senate_done(uid TEXT PRIMARY KEY, n INT)")
+    jar = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    hdr = {"User-Agent": "Mozilla/5.0 (CopyCongress; " + UA + ")", "Referer": EFD + "/search/home/"}
+    def req(path, form=None):
+        data = urllib.parse.urlencode(form).encode() if form is not None else None
+        with op.open(urllib.request.Request(EFD + path, data=data, headers=hdr), timeout=60) as r: return r.read().decode("utf-8", "replace")
+    tok = lambda: next((k.value for k in jar if k.name == "csrftoken"), "")
+    home = req("/search/home/")
+    m = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', home)
+    req("/search/home/", {"csrfmiddlewaretoken": m.group(1) if m else tok(), "prohibition_agreement": "1"})
+    reports, start = [], 0
+    while True:  # list every electronic PTR since `since`
+        j = json.loads(req("/search/report/data/", {"start": start, "length": 100, "report_types": "[11]", "filer_types": "[]",
+                       "submitted_start_date": since + " 00:00:00", "submitted_end_date": "", "candidate_state": "", "senator_state": "",
+                       "office_id": "", "first_name": "", "last_name": "", "csrfmiddlewaretoken": tok()}))
+        rows = j.get("data") or []
+        reports += rows; start += len(rows)
+        if not rows or start >= int(j.get("recordsFiltered") or 0): break
+    done = {u for (u,) in c.execute("SELECT uid FROM senate_done")}
+    todo = []
+    for first, last, _office, link, filed in reports:
+        lm = re.search(r'href="(/search/view/ptr/([^/"]+)/)"', link)
+        if not lm or lm.group(2) in done: continue  # paper (scanned) filings have no readable table
+        todo.append((lm.group(1), lm.group(2), re.sub(r"\s+", " ", f"{first} {last}").strip(), dt.datetime.strptime(filed, "%m/%d/%Y").date().isoformat()))
+    print(len(reports), "Senate PTRs listed,", sum(1 for r in reports if "/view/paper/" in r[3]), "paper,", len(todo), "new to read")
+    strip = lambda x: html.unescape(re.sub(r"<[^>]+>", " ", x)).split()
+    n_docs = n_rows = n_dup = 0
+    for path, uid, name, filed in todo[:max_docs]:
+        if time.time() - t0 > budget_s: print("Senate time budget reached; rest next run"); break
+        time.sleep(0.4)
+        try: page = req(path)
+        except Exception as e: print("efd err", uid, e); continue
+        last, k = (norm(name) or [""])[-1], 0
+        for i, tr in enumerate(re.findall(r"<tr[^>]*>(.*?)</tr>", page, re.S)):
+            td = [" ".join(strip(x)) for x in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+            if len(td) < 8 or not re.match(r"\d\d/\d\d/\d{4}$", td[1]): continue
+            _, tdate, owner, tk, asset, atype, typ, amt = td[:8]
+            asset = re.sub(r"\s*(Rate/Coupon|Matures|Option Type|Strike|Expires):.*$", "", asset).strip()
+            if atype not in ("Stock", "Stock Option") or not re.match(r"^[A-Z][A-Z.\-]{0,6}$", tk): continue
+            tdate = dt.datetime.strptime(tdate, "%m/%d/%Y").date().isoformat()
+            tl = typ.lower(); typ = "purchase" if tl.startswith("purchase") else "exchange" if tl.startswith("exchange") else "sale (partial)" if "partial" in tl else "sale"
+            am = [float(x.replace(",", "")) for x in re.findall(r"\$([\d,]+)", amt)]
+            lo, hi = (am + [None, None])[:2] if am else (None, None)
+            tk = fix_ticker(tk.replace(".", "-") if tk not in ("BRK.B", "BF.B") else tk)
+            if not tk: continue
+            dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'senate:%'", (tk, tdate, typ[:4]))]
+            if any((norm(p) or [""])[-1] == last for p in dup): n_dup += 1; continue  # already have it from the API
+            c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
+                         trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (f"senate:{uid}#{i}", name, None, "Senate", tk, asset[:80] + (" (options)" if atype == "Stock Option" else ""), typ,
+                       {"spouse": "spouse", "joint": "joint", "child": "child", "dependent child": "child"}.get(owner.lower(), "self"),
+                       lo, hi, tdate, filed, EFD + path)); k += 1
+        c.execute("INSERT OR REPLACE INTO senate_done(uid,n) VALUES(?,?)", (uid, k)); c.commit()
+        n_docs += 1; n_rows += k
+    print(n_docs, "Senate PTRs read,", n_rows, "new trades,", n_dup, "skipped (already from API) | senators:",
+          c.execute("SELECT COUNT(DISTINCT politician) FROM congress_trades WHERE chamber='Senate'").fetchone()[0])
 
 def ingest_exec(days=200, max_pdfs=60):
     from pypdf import PdfReader
@@ -483,7 +560,7 @@ QUERIES = {
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
                  "WHERE direction='buy' AND value < 1e9 AND price <= 5000 AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
     "congress": ("SELECT politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url,agency,title "
-                 "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 6000"),
+                 "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 15000"),
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
 }
 
@@ -533,7 +610,7 @@ def export(out="docs/data", keep_days=90):
                 if " > " in a: a = a.split(" > ")[-1]  # sub-account path ("O : Trust > Broker Asset")
                 r["asset"] = a.strip() + (" (options)" if opt and not a.endswith("(options)") else "")
             seen, keep = {}, []
-            rows.sort(key=lambda r: "ptr-pdfs" in (r.get("url") or ""))  # API rows first, House PDF rows after (stable sort)
+            rows.sort(key=lambda r: any(x in (r.get("url") or "") for x in ("ptr-pdfs", "efdsearch")))  # API rows first, official House/Senate docs after (stable sort)
             for r in rows:  # same trade from another document (amended filing, or API + House PDF): keep the first
                 nm = norm(r["politician"])
                 k = (nm[-1] if nm else r["politician"].lower(), r.get("ticker") or r.get("asset"), r.get("trade_date"), (r.get("type") or "")[:4], r.get("amount_min"), r.get("amount_max"))
@@ -574,8 +651,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

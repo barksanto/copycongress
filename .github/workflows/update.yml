@@ -42,6 +42,9 @@ jobs:
         run: python ingest.py house-ptrs
         continue-on-error: true
       - if: env.MODE == 'full'
+        run: python ingest.py senate
+        continue-on-error: true
+      - if: env.MODE == 'full'
         run: python ingest.py executive
         continue-on-error: true
       - if: env.MODE == 'full'
