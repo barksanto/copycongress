@@ -1,0 +1,34 @@
+{
+ "rules": {
+  "cluster": "3+ members bought the same stock within 30 days (newest disclosure in the last 7 days)",
+  "fast": "A member bought and disclosed it within 10 days (disclosed in the last 7 days)",
+  "all": "Every congressional buy disclosed in the last 7 days (the baseline to beat)"
+ },
+ "started": "2026-12-10",
+ "by_rule": {
+  "cluster": {
+   "picks": 3,
+   "scored": 0,
+   "avg_vs_spy": null,
+   "median_vs_spy": null,
+   "beat_rate": null,
+   "days": 1
+  },
+  "fast": {
+   "picks": 3,
+   "scored": 0,
+   "avg_vs_spy": null,
+   "median_vs_spy": null,
+   "beat_rate": null,
+   "days": 1
+  },
+  "all": {
+   "picks": 20,
+   "scored": 0,
+   "avg_vs_spy": null,
+   "median_vs_spy": null,
+   "beat_rate": null,
+   "days": 1
+  }
+ }
+}
