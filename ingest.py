@@ -466,6 +466,8 @@ def ingest_ocr(max_docs=60, budget_s=1200):
     if not shutil.which("tesseract"): sys.exit("tesseract not installed")
     t0, c = time.time(), db()
     c.execute("CREATE TABLE IF NOT EXISTS ocr_done(doc TEXT PRIMARY KEY, n INT, note TEXT)")
+    c.execute("CREATE TABLE IF NOT EXISTS ocr_text(doc TEXT PRIMARY KEY, a TEXT, b TEXT)")  # keep the raw OCR so the row reader can be improved without re-scanning
+    c.execute("DELETE FROM ocr_done WHERE n=0 AND doc NOT IN (SELECT doc FROM ocr_text)"); c.commit()
     ct = json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()
     titles = {v["ticker"].upper(): v["title"] for v in ct}
     done = {d for (d,) in c.execute("SELECT doc FROM ocr_done")}
@@ -495,7 +497,9 @@ def ingest_ocr(max_docs=60, budget_s=1200):
                     open(f"{tmp}/{i:03}.img", "wb").write(get(s)); imgs.append(f"{tmp}/{i:03}.img")
                 url = EFD + src
             if not imgs: raise ValueError("no page images")
-            a, b = (ocr_trades(t, filed) for t in ocr_pages(imgs[:12]))
+            ta, tb = ocr_pages(imgs[:12])
+            c.execute("INSERT OR REPLACE INTO ocr_text VALUES(?,?,?)", (f"{kind}:{doc}", ta[:20000], tb[:20000]))
+            a, b = ocr_trades(ta, filed), ocr_trades(tb, filed)
         except Exception as e:
             print("ocr err", kind, doc, e); shutil.rmtree(tmp, ignore_errors=True); continue
         shutil.rmtree(tmp, ignore_errors=True)
