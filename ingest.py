@@ -344,6 +344,12 @@ def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
         if not lm or lm.group(2) in done: continue  # paper (scanned) filings have no readable table
         todo.append((lm.group(1), lm.group(2), re.sub(r"\s+", " ", f"{first} {last}").strip(), dt.datetime.strptime(filed, "%m/%d/%Y").date().isoformat()))
     paper = sum(1 for r in reports if "/view/paper/" in r[3])
+    c.execute("CREATE TABLE IF NOT EXISTS senate_paper(uid TEXT PRIMARY KEY, name TEXT, filed TEXT, path TEXT)")
+    for first, last, _o, link, filed in reports:
+        pm = re.search(r'href="(/search/view/paper/([^/"]+)/)"', link)
+        if pm: c.execute("INSERT OR IGNORE INTO senate_paper VALUES(?,?,?,?)", (pm.group(2), re.sub(r"\s+", " ", f"{first} {last}").strip(),
+                                                                              dt.datetime.strptime(filed, "%m/%d/%Y").date().isoformat(), pm.group(1)))
+    c.commit()
     print(len(reports), "Senate PTRs listed,", paper, "paper (scanned, not readable),", len(todo), "new to read")
     st = {"read": 0, "trades": 0, "dup": 0, "disagree": 0, "empty": 0, "rejected": 0}
     for path, uid, name, filed in todo[:max_docs]:
@@ -414,6 +420,107 @@ def senate_audit(sample=15, out="docs/data"):
     print(f"AUDIT: re-read {len(pick)} reports, {ok}/{ok + bad} stored trades match the official page exactly"
           f" | API Senate trades also found in official filings: {found}/{len(api)}" + (f" | MISMATCHES: {fails[:5]}" if bad else ""))
     os.makedirs(out, exist_ok=True); json.dump(res, open(f"{out}/checks.json", "w"), indent=1)
+
+# ---------- OCR for scanned filings (House scanned PDFs + Senate paper filings) ----------
+OCR_STOP = {"INC", "CORP", "CORPORATION", "CO", "COMPANY", "COMMON", "STOCK", "CLASS", "THE", "HOLDINGS", "GROUP", "LTD", "PLC", "ORD", "SHARES", "NEW", "DEL"}
+
+def ocr_pages(images, dpi_pairs=(("6", ""), ("4", "-c preserve_interword_spaces=1"))):
+    """Read the same page images twice with different Tesseract settings. Returns two texts."""
+    import subprocess
+    outs = []
+    for psm, extra in dpi_pairs:
+        t = []
+        for img in images:
+            r = subprocess.run(f"tesseract {img} - --psm {psm} {extra}".split(), capture_output=True, text=True, timeout=120)
+            t.append(r.stdout)
+        outs.append("\n".join(t))
+    return outs
+
+def ocr_trades(text, filed):
+    """Strict row reader for OCR text. A row needs ticker, trade date, type and an official dollar band, all on one line."""
+    out = set()
+    for ln in text.splitlines():
+        ln = " ".join(ln.replace("—", "-").replace("–", "-").split())
+        am = re.search(r"\$\s?([\d,]{4,11})\s*-\s*\$\s?([\d,]{4,11})", ln)
+        tk = re.search(r"\(([A-Z]{1,5}(?:\.[A-Z])?)\)", ln)
+        dates = re.findall(r"\b(\d\d/\d\d/\d{4})\b", ln)
+        ty = re.search(r"\]\s*(S\s*\(partial\)|P|S|E|Purchase|Sale|Exchange)(?=\s|$)", ln, re.I) or re.search(r"\b(Purchase|Sale|Exchange)\b", ln, re.I)
+        if not (am and tk and dates and ty): continue
+        try:
+            lo, hi = int(am.group(1).replace(",", "")), int(am.group(2).replace(",", ""))
+            td = dt.datetime.strptime(dates[0], "%m/%d/%Y").date().isoformat()
+        except ValueError: continue
+        if (lo, hi) not in BANDS or td > filed or td < (dt.date.fromisoformat(filed) - dt.timedelta(days=1100)).isoformat(): continue
+        t = ty.group(1).lower()
+        typ = "purchase" if t.startswith("p") else "exchange" if t.startswith("e") else "sale (partial)" if "partial" in t else "sale"
+        asset = ln[:tk.start()].strip()
+        asset = re.sub(r"^.*?\$200\?\s*", "", asset); asset = re.sub(r"^(?:(?:SP|JT|DC)\s+)+", "", asset).strip()[-80:]
+        own = (re.match(r"^(SP|JT|DC)\b", ln) or [None, ""])[1]
+        out.add((tk.group(1).replace(".", "-"), asset, typ, {"SP": "spouse", "JT": "joint", "DC": "child"}.get(own, "self"), lo, hi, td))
+    return out
+
+def ingest_ocr(max_docs=60, budget_s=1200):
+    import tempfile, subprocess, shutil
+    if not shutil.which("tesseract"): sys.exit("tesseract not installed")
+    t0, c = time.time(), db()
+    c.execute("CREATE TABLE IF NOT EXISTS ocr_done(doc TEXT PRIMARY KEY, n INT, note TEXT)")
+    ct = json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()
+    titles = {v["ticker"].upper(): v["title"] for v in ct}
+    done = {d for (d,) in c.execute("SELECT doc FROM ocr_done")}
+    todo = [("house", d, n, f, u) for d, n, f, u in c.execute("SELECT h.doc_id, h.name, h.filed_date, h.url FROM ptr_done p JOIN house_filings h ON h.doc_id=p.doc_id "
+                                                              "WHERE p.n=0 AND p.chars<200 ORDER BY h.filed_date DESC") if "house:" + d not in done]
+    try: todo += [("senate", u, n, f, p) for u, n, f, p in c.execute("SELECT uid, name, filed, path FROM senate_paper ORDER BY filed DESC") if "senate:" + u not in done]
+    except sqlite3.OperationalError: pass
+    print(len(todo), "scanned filings waiting for OCR")
+    st = {"read": 0, "trades": 0, "confirmed_by_api": 0, "readers_disagree": 0, "ticker_unknown": 0, "name_mismatch": 0, "no_rows": 0}
+    req = None
+    for kind, doc, name, filed, src in todo[:max_docs]:
+        if time.time() - t0 > budget_s: print("OCR time budget reached; rest next run"); break
+        tmp = tempfile.mkdtemp()
+        try:
+            if kind == "house":
+                open(f"{tmp}/a.pdf", "wb").write(get(src))
+                subprocess.run(["pdftoppm", "-r", "300", "-gray", "-png", f"{tmp}/a.pdf", f"{tmp}/p"], check=True, timeout=180)
+                imgs = sorted(f"{tmp}/{x}" for x in os.listdir(tmp) if x.endswith(".png"))
+                url = src
+            else:
+                req = req or efd_session()
+                page = req(src)
+                srcs = re.findall(r'<img[^>]+src="([^"]+)"', page)
+                imgs = []
+                for i, s in enumerate(x for x in srcs if "static" not in x):
+                    if s.startswith("/"): s = EFD + s
+                    open(f"{tmp}/{i:03}.img", "wb").write(get(s)); imgs.append(f"{tmp}/{i:03}.img")
+                url = EFD + src
+            if not imgs: raise ValueError("no page images")
+            a, b = (ocr_trades(t, filed) for t in ocr_pages(imgs[:12]))
+        except Exception as e:
+            print("ocr err", kind, doc, e); shutil.rmtree(tmp, ignore_errors=True); continue
+        shutil.rmtree(tmp, ignore_errors=True)
+        both = a & b  # only rows BOTH OCR passes read identically
+        st["readers_disagree"] += len(a ^ b)
+        last, k = (norm(name) or [""])[-1], 0
+        for i, (tk, asset, typ, own, lo, hi, td) in enumerate(sorted(both)):
+            tk = fix_ticker(tk)
+            if not tk: continue
+            title = titles.get(tk.upper())
+            if not title: st["ticker_unknown"] += 1; continue  # OCR misread or not a listed stock
+            words = lambda x: {w for w in re.findall(r"[A-Z0-9]{3,}", x.upper()) if w not in OCR_STOP}
+            if not (words(asset) & words(title)): st["name_mismatch"] += 1; continue  # ticker doesn't fit the company name: likely misread
+            dup = [p for (p,) in c.execute("SELECT politician FROM congress_trades WHERE ticker=? AND trade_date=? AND substr(type,1,4)=? AND id NOT LIKE 'ocr:%'", (tk, td, typ[:4]))]
+            if any((norm(p) or [""])[-1] == last for p in dup): st["confirmed_by_api"] += 1; continue  # independent confirmation; already have it
+            c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
+                         trade_date,disclosed_date,url) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (f"ocr:{kind}:{doc}#{i}", name, None, kind.title(), tk, title.title()[:80], typ, own, lo, hi, td, filed, url)); k += 1
+        if not both: st["no_rows"] += 1
+        c.execute("INSERT OR REPLACE INTO ocr_done(doc,n,note) VALUES(?,?,?)", (f"{kind}:{doc}", k, f"A={len(a)} B={len(b)} agreed={len(both)}")); c.commit()
+        st["read"] += 1; st["trades"] += k
+    print(f"OCR: read {st['read']} scanned filings -> {st['trades']} new trades | {st['confirmed_by_api']} rows matched trades we already had (independent check) | "
+          f"rejected: {st['readers_disagree']} where the two passes differed, {st['ticker_unknown']} unknown tickers, {st['name_mismatch']} ticker/name mismatch | {st['no_rows']} filings with no readable rows (handwritten or checkbox forms)")
+    try: chk = json.load(open("docs/data/checks.json"))
+    except Exception: chk = {}
+    chk["ocr"] = {**st, "total_ocr_trades": c.execute("SELECT COUNT(*) FROM congress_trades WHERE id LIKE 'ocr:%'").fetchone()[0]}
+    os.makedirs("docs/data", exist_ok=True); json.dump(chk, open("docs/data/checks.json", "w"), indent=1)
 
 def ingest_exec(days=200, max_pdfs=60):
     from pypdf import PdfReader
@@ -668,7 +775,7 @@ QUERIES = {
                  "FROM insider_trades WHERE direction IN ('buy','sell') ORDER BY filed_date DESC, value DESC LIMIT 3000"),
     "top-buys": ("SELECT ticker,issuer,COUNT(DISTINCT owner) insiders,SUM(value) total FROM insider_trades "
                  "WHERE direction='buy' AND value < 1e9 AND price <= 5000 AND ticker IS NOT NULL AND ticker NOT IN ('NONE','N/A','NA') GROUP BY ticker ORDER BY insiders DESC,total DESC LIMIT 50"),
-    "congress": ("SELECT politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url,agency,title "
+    "congress": ("SELECT id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,trade_date,disclosed_date,url,agency,title "
                  "FROM congress_trades ORDER BY disclosed_date DESC, trade_date DESC LIMIT 15000"),
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
 }
@@ -719,7 +826,10 @@ def export(out="docs/data", keep_days=90):
                 if " > " in a: a = a.split(" > ")[-1]  # sub-account path ("O : Trust > Broker Asset")
                 r["asset"] = a.strip() + (" (options)" if opt and not a.endswith("(options)") else "")
             seen, keep = {}, []
-            rows.sort(key=lambda r: any(x in (r.get("url") or "") for x in ("ptr-pdfs", "efdsearch")))  # API rows first, official House/Senate docs after (stable sort)
+            for r in rows:
+                rid = r.pop("id", "") or ""
+                if rid.startswith("ocr:"): r["ocr"] = 1
+            rows.sort(key=lambda r: 2 if r.get("ocr") else 1 if any(x in (r.get("url") or "") for x in ("ptr-pdfs", "efdsearch")) else 0)  # API, then official digital docs, then OCR
             for r in rows:  # same trade from another document (amended filing, or API + House PDF): keep the first
                 nm = norm(r["politician"])
                 k = (nm[-1] if nm else r["politician"].lower(), r.get("ticker") or r.get("asset"), r.get("trade_date"), (r.get("type") or "")[:4], r.get("amount_min"), r.get("amount_max"))
@@ -760,8 +870,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()
