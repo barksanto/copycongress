@@ -298,7 +298,7 @@ def efd_trade(td, filed):
     try: tdate = dt.datetime.strptime(tdate, "%m/%d/%Y").date().isoformat()
     except ValueError: return None, "bad trade date"
     if tdate > filed: return None, "trade date after filing date"
-    if tdate < (dt.date.fromisoformat(filed) - dt.timedelta(days=400)).isoformat(): return None, "trade over a year before filing"
+    if tdate < (dt.date.fromisoformat(filed) - dt.timedelta(days=1100)).isoformat(): return None, "trade over 3 years before filing"
     tl = typ.lower()
     if not tl.startswith(("purchase", "sale", "exchange")): return None, "unknown type " + typ
     typ = "purchase" if tl.startswith("purchase") else "exchange" if tl.startswith("exchange") else "sale (partial)" if "partial" in tl else "sale"
@@ -317,15 +317,26 @@ def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
     c.execute("CREATE TABLE IF NOT EXISTS senate_done(uid TEXT PRIMARY KEY, n INT)")
     c.execute("CREATE TABLE IF NOT EXISTS senate_review(uid TEXT, reason TEXT, detail TEXT, PRIMARY KEY(uid, reason, detail))")
     c.execute("CREATE TABLE IF NOT EXISTS senate_seen(last TEXT, ticker TEXT, trade_date TEXT, type4 TEXT, PRIMARY KEY(last, ticker, trade_date, type4))")
+    # re-read reports that were held back or had rows rejected by rules we've since relaxed
+    redo = [u for (u,) in c.execute("SELECT DISTINCT uid FROM senate_review WHERE reason IN ('trade over a year before filing', 'readers disagree')")]
+    c.executemany("DELETE FROM senate_done WHERE uid=?", [(u,) for u in redo])
+    c.execute("DELETE FROM senate_review WHERE reason IN ('trade over a year before filing', 'readers disagree')"); c.commit()
     req = efd_session()
     reports, start = [], 0
     while True:  # list every electronic PTR since `since`
-        j = json.loads(req("/search/report/data/", {"start": start, "length": 100, "report_types": "[11]", "filer_types": "[]",
+        j = json.loads(req("/search/report/data/", {"start": start, "length": 100, "report_types": "[11]", "filer_types": "[1, 5]",
                        "submitted_start_date": since + " 00:00:00", "submitted_end_date": "", "candidate_state": "", "senator_state": "",
                        "office_id": "", "first_name": "", "last_name": "", "csrfmiddlewaretoken": req.tok()}))
         rows = j.get("data") or []
         reports += rows; start += len(rows)
         if not rows or start >= int(j.get("recordsFiltered") or 0): break
+    print("office samples:", sorted({r[2] for r in reports})[:4])
+    listed = {m.group(1) for r in reports if (m := re.search(r'/search/view/ptr/([^/"]+)/', r[3]))}
+    if len(listed) >= 100:  # drop anything from filers no longer in the senators-only list (e.g. candidates)
+        old_ids = [u for (u,) in c.execute("SELECT uid FROM senate_done") if u not in listed]
+        for u in old_ids:
+            c.execute("DELETE FROM congress_trades WHERE id LIKE ?", (f"senate:{u}#%",)); c.execute("DELETE FROM senate_done WHERE uid=?", (u,))
+        print("removed", len(old_ids), "reports from non-senator filers")
     done = {u for (u,) in c.execute("SELECT uid FROM senate_done")}
     todo = []
     for first, last, _office, link, filed in reports:
@@ -343,7 +354,7 @@ def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
         a, b = efd_rows_regex(page), efd_rows_tree(page)
         if a != b:  # the two readers disagree: trust neither, hold the whole report for review, retry next run
             st["disagree"] += 1
-            c.execute("INSERT OR IGNORE INTO senate_review VALUES(?,?,?)", (uid, "readers disagree", f"{name}: A={len(a)} rows, B={len(b)} rows"))
+            c.execute("INSERT OR IGNORE INTO senate_review VALUES(?,?,?)", (uid, "readers disagree", f"{name}: A={len(a)} rows, B={len(b)} rows; first diff A={next((x for x, y in zip(a, b) if x != y), None)} B={next((y for x, y in zip(a, b) if x != y), None)}"[:600]))
             c.commit(); continue
         if not a:
             st["empty"] += 1
@@ -368,6 +379,7 @@ def ingest_senate(since="01/01/2025", max_docs=600, budget_s=900):
     print(st["read"], "Senate PTRs read,", st["trades"], "new trades,", st["dup"], "already from API | readers disagreed on", st["disagree"],
           "reports (held back) | rows rejected by sanity checks:", st["rejected"], "| empty reports:", st["empty"])
     for r in c.execute("SELECT reason, COUNT(*), MIN(detail) FROM senate_review GROUP BY reason"): print("  review:", r)
+    for (d,) in c.execute("SELECT detail FROM senate_review WHERE reason='readers disagree' LIMIT 3"): print("  diff:", d)
     st.update(listed=len(reports), paper=paper)
     json.dump(st, open("data/senate_last.json", "w"))
 
