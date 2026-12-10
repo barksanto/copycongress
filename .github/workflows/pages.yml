@@ -1,0 +1,14 @@
+name: Scan pages
+on: workflow_dispatch
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get install -y -qq poppler-utils > /dev/null && pip install -q pillow && python pages.py
+      - uses: actions/upload-artifact@v4
+        with: { name: scan-pages, path: scan_pages, retention-days: 7 }
