@@ -2,7 +2,8 @@
 Finds the table's column dividers, finds each trade row by its date, then measures ink in each type/amount box.
 Returns only rows where exactly one type box and exactly one amount box are clearly marked."""
 import re, subprocess, tempfile, os
-import numpy as np, cv2
+try: import numpy as np, cv2  # only the scanned-page reader needs these; name matching works without them
+except ImportError: np = cv2 = None
 
 HOUSE_AMT = [(1001, 15000), (15001, 50000), (50001, 100000), (100001, 250000), (250001, 500000), (500001, 1000000),
              (1000001, 5000000), (5000001, 25000000), (25000001, 50000000), (50000001, None), (1000001, None)]
