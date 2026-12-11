@@ -888,11 +888,23 @@ def alerts(data="docs/data/congress.json", watch="watch.json", seen_path="data/a
         n = norm(x["politician"])
         return (x.get("ticker") or "").upper() in wt or any(m and m[-1] == (n or [""])[-1] and (len(m) < 2 or m[0] == (n or [""])[0]) for m in wm)
     cong = lambda x: x.get("chamber") in ("House", "Senate")
+    # top performers: members whose buys most reliably beat the S&P (Wilson lower bound on beat rate, 8+ scored buys)
+    perf = {}
+    for x in rows:
+        if cong(x) and (x.get("type") or "").lower().startswith("purc") and x.get("ret_d") is not None and x.get("spy_d") is not None:
+            p = perf.setdefault(x["politician"], [0, 0]); p[0] += 1; p[1] += x["ret_d"] > x["spy_d"]
+    def wilson(n, k, z=1.28):
+        if not n: return 0
+        ph = k / n; return (ph + z * z / (2 * n) - z * ((ph * (1 - ph) + z * z / (4 * n)) / n) ** .5) / (1 + z * z / n)
+    top = sorted(((wilson(n, k), m, n, k) for m, (n, k) in perf.items() if n >= 8), reverse=True)[:10]
+    topset = {m: f"beat S&P on {k}/{n} buys" for _, m, n, k in top}
+    print("alerts: top performers:", ", ".join(f"{m} ({v})" for m, v in topset.items()))
     lag = lambda x: (dt.date.fromisoformat(x["disclosed_date"]) - dt.date.fromisoformat(x["trade_date"])).days if x.get("trade_date") and x.get("disclosed_date") else 0
     buy = lambda x: (x.get("type") or "").lower().startswith("purc")
-    groups = [("👀 Followed", [x for x in new if follows(x)]), ("⏰ Late (45d+)", [x for x in new if cong(x) and lag(x) > 45]),
+    groups = [("⭐ Top performer filed", [x for x in new if x["politician"] in topset]), ("👀 Followed", [x for x in new if follows(x) and x["politician"] not in topset]), ("⏰ Late (45d+)", [x for x in new if cong(x) and lag(x) > 45]),
               ("⚖️ Conflict", [x for x in new if x.get("oversees")]), ("💰 PAC-linked buy", [x for x in new if x.get("pac_total") and buy(x)])]
-    line = lambda x: f"{x['politician']} {'bought' if buy(x) else 'sold'} {x.get('ticker') or (x.get('asset') or '')[:20]}" + (f" ({lag(x)}d late)" if lag(x) > 45 else "")
+    line = lambda x: (("⚡ " if 0 < lag(x) <= 10 else "") + f"{x['politician']} {'bought' if buy(x) else 'sold'} {x.get('ticker') or (x.get('asset') or '')[:20]}"
+                      + (f" ({lag(x)}d late)" if lag(x) > 45 else f" (filed in {lag(x)}d)" if 0 < lag(x) <= 10 else "") + (f" [{topset[x['politician']]}]" if x["politician"] in topset else ""))
     parts, total = [], 0
     for lab, xs in groups:
         if not xs: continue
