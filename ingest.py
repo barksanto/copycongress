@@ -860,6 +860,50 @@ QUERIES = {
     "house-filings": "SELECT name,district,filed_date,url FROM house_filings ORDER BY filed_date DESC LIMIT 1000",
 }
 
+# ---------- Phone alerts (ntfy.sh push): new Watchdog items + members/stocks you follow ----------
+SITE = "https://barksanto.github.io/copycongress/"
+
+def alerts(data="docs/data/congress.json", watch="watch.json", seen_path="data/alert_seen.json"):
+    rows = json.load(open(data))
+    try: W = json.load(open(watch))
+    except Exception: W = {}
+    wm = [norm(m) for m in W.get("members", [])]; wt = {t.upper() for t in W.get("tickers", [])}
+    key = lambda x: "|".join(str(x.get(k) or "") for k in ("politician", "ticker", "trade_date", "type", "amount_min", "owner", "disclosed_date"))
+    try: seen = set(json.load(open(seen_path)))
+    except Exception: seen = None
+    keys = {key(x) for x in rows}
+    topic = os.environ.get("NTFY_TOPIC", "").strip()
+    if not topic and seen is None: print("alerts: NTFY_TOPIC secret not set yet; skipping"); return
+    def send(title, body, tags):
+        if not topic: print("alerts: NTFY_TOPIC not set; would send:", title, "|", body[:300]); return
+        req = urllib.request.Request("https://ntfy.sh/" + topic, data=body.encode(), method="POST",
+                                     headers={"Title": title.encode("ascii", "ignore").decode(), "Tags": tags, "Click": SITE, "Priority": "default"})
+        urllib.request.urlopen(req, timeout=30); print("alert sent:", title)
+    if seen is None:  # first run: remember everything, don't flood
+        json.dump(sorted(keys), open(seen_path, "w"))
+        send("CopyCongress alerts are on", "You'll get a push when new late filings, conflict trades, PAC-linked buys, or trades by members/stocks you follow appear.", "white_check_mark")
+        return
+    new = [x for x in rows if key(x) not in seen]
+    def follows(x):
+        n = norm(x["politician"])
+        return (x.get("ticker") or "").upper() in wt or any(m and m[-1] == (n or [""])[-1] and (len(m) < 2 or m[0] == (n or [""])[0]) for m in wm)
+    cong = lambda x: x.get("chamber") in ("House", "Senate")
+    lag = lambda x: (dt.date.fromisoformat(x["disclosed_date"]) - dt.date.fromisoformat(x["trade_date"])).days if x.get("trade_date") and x.get("disclosed_date") else 0
+    buy = lambda x: (x.get("type") or "").lower().startswith("purc")
+    groups = [("👀 Followed", [x for x in new if follows(x)]), ("⏰ Late (45d+)", [x for x in new if cong(x) and lag(x) > 45]),
+              ("⚖️ Conflict", [x for x in new if x.get("oversees")]), ("💰 PAC-linked buy", [x for x in new if x.get("pac_total") and buy(x)])]
+    line = lambda x: f"{x['politician']} {'bought' if buy(x) else 'sold'} {x.get('ticker') or (x.get('asset') or '')[:20]}" + (f" ({lag(x)}d late)" if lag(x) > 45 else "")
+    parts, total = [], 0
+    for lab, xs in groups:
+        if not xs: continue
+        total += len(xs); uniq = list(dict.fromkeys(line(x) for x in xs))
+        parts.append(f"{lab} ({len(xs)}):\n" + "\n".join("• " + u for u in uniq[:5]) + (f"\n  +{len(uniq) - 5} more" if len(uniq) > 5 else ""))
+    if parts:
+        try: send(f"CopyCongress: {total} new watchdog item{'s' if total != 1 else ''}", "\n\n".join(parts), "rotating_light")
+        except Exception as e: print("alert send failed (will retry next run):", e); return
+    else: print("alerts: nothing new to report (", len(new), "new rows )")
+    json.dump(sorted(seen | keys), open(seen_path, "w"))
+
 # ---------- Paper-trading log: fixed rules written in advance, scored only going forward ----------
 PAPER_RULES = {
     "cluster": "3+ members bought the same stock within 30 days (newest disclosure in the last 7 days)",
@@ -1003,8 +1047,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import"); s.add_parser("alerts")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "alerts": alerts, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

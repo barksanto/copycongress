@@ -280,6 +280,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
 
  <nav class="tabs" id="tabs">
   <button class="tab on" data-v="today">🎯 Today</button>
+  <button class="tab" data-v="watch">🔎 Watchdog<span class="c" id="c-watch"></span></button>
   <button class="tab" data-v="pac">💰 PAC Clusters<span class="c" id="c-pac"></span></button>
   <button class="tab" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
   <button class="tab" data-v="most">🔥 Most bought<span class="c" id="c-most"></span></button>
@@ -416,6 +417,25 @@ function labRows(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.p
  return D.congress.filter(x=>isBuy(x.type)&&okT(x.ticker)&&(!cut||(x.disclosed_date||"")>=cut)&&on.every(k=>LAB[k][1](x))).sort((a,b)=>(b.disclosed_date||"")>(a.disclosed_date||"")?1:-1)}
 const cap=v=>v==null?v:Math.max(-1,Math.min(1,v));
 function grp(rows){const r=rows.filter(x=>!x._dup).map(exD).map(cap).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
+function watchHTML(){const yr=new Date(Date.now()-365*864e5).toISOString().slice(0,10),C=D.congress.filter(x=>(x.trade_date||"")>=yr&&x.disclosed_date),
+ late=C.filter(x=>lagOf(x)>45&&(x.chamber==="House"||x.chamber==="Senate")),con=C.filter(x=>x.oversees?.length),pac=C.filter(x=>x.pac_total&&isBuy(x.type)),
+ by=(a,f)=>{const m={};a.forEach(x=>{const k=x.politician;(m[k]??={n:0,w:0,p:x}).n++;m[k].w=Math.max(m[k].w,f?f(x):0)});return Object.values(m).sort((a,b)=>b.n-a.n)},
+ tot={};C.forEach(x=>tot[x.politician]=(tot[x.politician]||0)+1),
+ who=x=>`<a href="#" data-p="${esc(x.politician)}"><b>${esc(x.politician)}</b></a> <span style="color:var(--mute)">${esc((x.party||"")[0]||"")}${x.state?"-"+esc(x.state):""}</span>`,
+ tr=x=>`data-tr="${esc(x.politician)}|${esc(x.ticker)}|${esc(x.trade_date)}|${esc(x.disclosed_date)}" style="cursor:pointer"`,
+ recent=(a,cell)=>a.slice().sort((p,q)=>q.disclosed_date.localeCompare(p.disclosed_date)).slice(0,8).map(x=>`<tr ${tr(x)}><td>${who(x)}</td><td><b>${esc(x.ticker||"")}</b> ${isBuy(x.type)?"buy":"sale"}</td><td>${cell(x)}</td></tr>`).join(""),
+ card=(e,t,p,body)=>`<div class="ic"><h4>${e} ${t}</h4><p>${p}</p>${body}</div>`;
+ const lb=by(late,lagOf).slice(0,8).map(r=>`<tr><td>${who(r.p)}</td><td><b>${r.n}</b> of ${tot[r.p.politician]}</td><td>${r.w} days</td></tr>`).join("");
+ const cb=by(con).slice(0,8).map(r=>`<tr><td>${who(r.p)}</td><td><b>${r.n}</b> trades</td><td style="font-size:12px">${esc((r.p.oversees||[]).slice(0,2).join(", "))}</td></tr>`).join("");
+ return `<div class="ins">
+ ${card("🏛️","Stock trading ban tracker",`The House passed the <b>Stop Insider Trading Act</b> 296–126 on Dec 9, 2026. It would bar members, the president and justices from <b>buying</b> individual stocks (they could keep what they own). <b>It is not law yet</b>: it needs a Senate vote. If it becomes law, any purchase made after it takes effect will be flagged here.`,"")}
+ ${card("⏰",`Late filers <span class="mlink">${late.length} late filings in the last year</span>`,`The STOCK Act gives members <b>45 days</b> to disclose a trade. These filed later. Some are honest mistakes, amended filings, or a new member's first filings covering older trades, so treat this as a flag, not proof of wrongdoing. (Cabinet officials follow different rules and aren't counted here.)`,
+  `<table class="mini"><tr><th>Member</th><th>Late</th><th>Latest wait</th></tr>${lb}</table><p style="margin-top:10px"><b>Most recent late filings</b></p><table class="mini">${recent(late,x=>`<b style="color:var(--down)">${lagOf(x)}d</b>`)}</table>`)}
+ ${card("⚖️",`Conflict trades <span class="mlink">${con.length} in the last year</span>`,`Trades in an industry a member's committee <b>oversees</b>. Legal, but it's where insider knowledge would matter most.`,
+  `<table class="mini"><tr><th>Member</th><th>Trades</th><th>Oversees</th></tr>${cb}</table><p style="margin-top:10px"><b>Most recent</b></p><table class="mini">${recent(con,x=>esc((x.oversees||[])[0]||""))}</table>`)}
+ ${card("💰",`PAC-linked buys <span class="mlink">${pac.length} in the last year</span>`,`Members buying stock in a company whose PAC <b>donates to their campaign</b> (verified FEC records).`,
+  `<table class="mini">${recent(pac,x=>"$"+Math.round(x.pac_total/1000)+"K PAC")}</table>`)}
+ <p style="color:var(--mute);font-size:12.5px;margin:8px 4px">Tap a name for their full profile, or a row for the trade. 🔔 Phone alerts send new items from this page, plus members and stocks you follow.</p></div>`}
 function insights(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.per?new Date(Date.now()-S.per*864e5).toISOString().slice(0,10):"";
  const C=D.congress.filter(x=>!cut||(x.disclosed_date||"")>=cut),B=C.filter(x=>isBuy(x.type)),Sl=C.filter(x=>isSell(x.type)),mx=x=>x.amount_max||0;
  return{all:grp(B),sales:grp(Sl),pac:grp(B.filter(x=>x.pac_total)),clu:grp(B.filter(x=>x._cl!=null)),noclu:grp(B.filter(x=>x._cl==null)),
@@ -559,7 +579,7 @@ function rows(){
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
  if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
  if(S.view==="congress")return fx(D.congress).filter(x=>(!S.clu||x._cl!=null)&&(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
- if(S.view==="insights"||S.view==="today")return [];
+ if(S.view==="insights"||S.view==="today"||S.view==="watch")return [];
  if(S.view==="lab"){S.lab??=new Set(["clu","f14"]);return labRows().filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.asset,x.politician))}
  if(S.view==="pac"){const m=S.pmode||"pac",so=S.psort||"new";const r=D.clusters.filter(c=>(m!=="pac"||c.pacN)&&(m!=="fast"||clLag(c)<=14)&&(!T||c.ticker===T)&&hit(c.ticker,c.asset,...c.buys.map(x=>x.politician)));
   const k={score:c=>c.sc??-1,best:c=>c.ex??-9,most:c=>c.n,fastest:c=>-(clLag(c)??999),money:c=>c.pac$||0}[so];return k?[...r].sort((a,b)=>k(b)-k(a)):r}
@@ -573,8 +593,9 @@ function rows(){
 function render(){
  const r=rows(),list=r.slice(0,S.n);$("#count").textContent=r.length?`${r.length.toLocaleString()} ${S.view==="speed"?"people":"result"+(r.length>1?"s":"")}`:"";
  $("#more").hidden=r.length<=S.n;
- if(!r.length&&!["speed","insights","pac","today","lab"].includes(S.view)){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
+ if(!r.length&&!["speed","insights","pac","today","lab","watch"].includes(S.view)){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
  if(S.view==="today"){$("#feed").innerHTML=todayHTML();$("#more").hidden=true;$("#count").textContent="";hydrateSparks();return}
+ if(S.view==="watch"){$("#feed").innerHTML=watchHTML();$("#more").hidden=true;$("#count").textContent="";return}
  let pre="";if(S.view==="lab"){const all=grp(D.congress.filter(x=>isBuy(x.type)&&exD(x)!=null)),g=grp(r),n=g.n||0;
   const conf=n<15?["🟥","Too few trades to trust","var(--down)"]:n<50?["🟨","Early signal, keep watching","var(--gold)"]:["🟩","Solid sample","var(--up)"],mx=Math.max(Math.abs(g.ex||0),Math.abs(all.ex||0),.01);
   pre=`<div class="card" style="margin-bottom:12px"><h2><span>Pick conditions</span><small>${S.lab.size} on · <button class="mlink" data-labclear>clear</button></small></h2>
