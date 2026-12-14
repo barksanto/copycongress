@@ -602,6 +602,71 @@ def ingest_scans_import(path="data/scan_transcripts.json"):
     except Exception: chk = {}
     chk["scan_transcripts"] = st; json.dump(chk, open("docs/data/checks.json", "w"), indent=1)
 
+# ---------- President Trump's OGE 278-T reports (scanned PDFs with an OCR text layer) ----------
+TRUMP_ROW = re.compile(r"(?m)^\s*(\d{1,4})?\s*[.,;:]?\s*(.{3,240}?)\s+(\S{3,12})\s+(\d{1,2}\s?/\s?\d{1,2}\s?/\s?\d{4})\s+(\S{1,4})\s+[S$]?\s?([\d,. ]{4,14})\s*[-•·~—■]+\s*[S$]?\s?([\d,. ]{4,14})\s*$")
+NOT_EQUITY = re.compile(r"(%|\bDue\b|B/E|\bRFDG\b|\bREV\b|\bCNTY\b|\bDIST\b|\bAUTH\b|\bBDS?\b|\bNT\b|\bNOTES?\b|\bFNMA\b|\bGNMA\b|\bFHLMC\b|\bTREAS|\bMONEY\b|\bMMF\b|\bPUT\b|\bCALL\b|\bPFD\b|\bPREF)", re.I)
+BAND_LO = {1001: 15000, 15001: 50000, 50001: 100000, 100001: 250000, 250001: 500000, 500001: 1000000, 1000001: 5000000, 5000001: 25000000, 25000001: 50000000}
+JUNK = re.compile(r"\b(UNSOLICITED|SOLICITED|SOLLCLTED|ORDER|DISCRETION|EXERCISED|YOUR BROKER ACTED AS AGENT|AVERAGE UNIT PRICE|TRANSACTION|COM|SHS|CL [A-C])\b.*$", re.I)
+
+def trump_type(tok):
+    t = re.sub(r"[^a-z5]", "", tok.lower())
+    if re.search(r"urc|rch|rcha|unh|urch|pur|ourc", t): return "purchase"
+    if re.fullmatch(r"[s5e]a[l1i]\w{0,2}", t) or t in ("sale", "salo", "ealo", "sate", "saie"): return "sale"
+    if t.startswith("exch") or t.startswith("oxch"): return "exchange"
+    return None
+
+def parse_trump(text):
+    """Yield (row_no, name, type, trade_date, lo, hi) for stock/ETF rows in a 278-T text layer. Anything that doesn't parse cleanly is dropped."""
+    for i, m in enumerate(TRUMP_ROW.finditer(text)):
+        no, name, ty, d, _yn, lo, hi = m.groups()
+        if NOT_EQUITY.search(name): continue
+        typ = trump_type(ty)
+        if not typ: continue
+        try: td = dt.datetime.strptime(re.sub(r"\s", "", d), "%m/%d/%Y").date().isoformat()
+        except ValueError: continue
+        lo_n = int(re.sub(r"\D", "", lo) or 0); hi_n = int(re.sub(r"\D", "", hi) or 0)
+        if BAND_LO.get(lo_n) != hi_n: continue  # amount must be an exact official range
+        name = JUNK.sub("", re.sub(r"\s+", " ", name)).strip(" ,.;:-|")
+        yield int(no) if no else 10000 + i, name, typ, td, lo_n, hi_n
+
+def ingest_trump():
+    """Parse Trump's 278-T reports from the OGE text layer. Strict: official amount bands, valid dates, and a unique SEC company match."""
+    import grid
+    from pypdf import PdfReader
+    c = db(); c.execute("CREATE TABLE IF NOT EXISTS trump_done(url TEXT PRIMARY KEY, n INT, note TEXT)")
+    titles = {v["ticker"].upper(): v["title"] for v in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
+    match = grid.build_matcher(titles)
+    recs, start = [], 0
+    while True:
+        d = json.loads(get(f"{OGE}?start={start}&length=100", {"Accept": "application/json"}))
+        page = d.get("data") or []; recs += page; start += len(page)
+        if not page or start >= int(d.get("recordsTotal") or 0) or start > 20000: break
+    st = dict(files=0, rows=0, added=0, unmatched=0, image_only=0); miss = []
+    for r in recs:
+        if not re.search(r"trump,\s*donald", r.get("name") or "", re.I): continue
+        m = re.search(r'href=["\']([^"\']+\.pdf)["\']', r.get("type") or "", re.I)
+        if not m or not re.search(r"278[\s-]*T", r.get("type") or "", re.I): continue
+        url = m.group(1) if m.group(1).startswith("http") else "https://extapps2.oge.gov" + m.group(1)
+        if c.execute("SELECT 1 FROM trump_done WHERE url=?", (url,)).fetchone(): continue
+        try: when = dt.datetime.strptime((r.get("docDate") or "")[:10], "%m/%d/%Y").date().isoformat()
+        except ValueError: when = (r.get("docDate") or "")[:10]
+        try: text = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(get(url.replace(" ", "%20")))).pages)
+        except Exception as e: print("trump pdf err", url, e); continue
+        if len(text) < 2000: st["image_only"] += 1; c.execute("INSERT OR REPLACE INTO trump_done VALUES(?,?,?)", (url, 0, "image-only: needs OCR")); c.commit(); continue
+        k = 0
+        for no, name, typ, td, lo, hi in parse_trump(text):
+            st["rows"] += 1
+            hit = match(name)[0]
+            if not hit: st["unmatched"] += 1; miss.append(name[:40]); continue
+            c.execute("""INSERT OR REPLACE INTO congress_trades(id,politician,party,chamber,ticker,asset,type,owner,amount_min,amount_max,
+                         trade_date,disclosed_date,url,agency,title) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                      (f"ocr:trump:{url}#{no}", "Donald J. Trump", "Republican", "Executive", fix_ticker(hit[0]) or hit[0], hit[1].title()[:80], typ, "self",
+                       lo, hi, td, when, url, "Executive Office of the President", "President of the United States")); k += 1
+        c.execute("INSERT OR REPLACE INTO trump_done VALUES(?,?,?)", (url, k, "ok")); c.commit()
+        st["files"] += 1; st["added"] += k; print(f"  {url.split('/')[-1]}: {k} stock/ETF trades")
+    print(f"TRUMP: {st['files']} reports read -> {st['added']} stock/ETF trades | {st['rows']} equity rows parsed, {st['unmatched']} names not matched (skipped) | {st['image_only']} image-only reports need OCR")
+    if miss: print("  unmatched sample:", sorted(set(miss))[:30])
+
 def ingest_exec(days=200, max_pdfs=60):
     from pypdf import PdfReader
     c, recs, start = db(), [], 0
@@ -1059,8 +1124,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import"); s.add_parser("alerts")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import"); s.add_parser("alerts"); s.add_parser("trump")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "alerts": alerts, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "alerts": alerts, "trump": ingest_trump, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

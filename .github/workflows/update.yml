@@ -57,6 +57,9 @@ jobs:
         run: python ingest.py executive
         continue-on-error: true
       - if: env.MODE == 'full'
+        run: python ingest.py trump
+        continue-on-error: true
+      - if: env.MODE == 'full'
         run: python ingest.py committees
         continue-on-error: true
       - if: env.MODE == 'full'

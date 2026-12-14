@@ -150,7 +150,7 @@ ABBR = {"SYS": "SYSTEMS", "INDS": "INDUSTRIES", "IND": "INDUSTRIES", "HLDGS": "H
         "TECHNOLOGIES": "TECHNOLOGY", "INTL": "INTERNATIONAL", "FINL": "FINANCIAL", "GRP": "GROUP", "SVCS": "SERVICES", "SVC": "SERVICES",
         "MGMT": "MANAGEMENT", "PHARMACEUTICAL": "PHARMACEUTICALS", "PHARMA": "PHARMACEUTICALS", "COMMUNICATIONS": "COMMUNICATIONS", "COMMS": "COMMUNICATIONS",
         "BANCORPORATION": "BANCORP", "NATL": "NATIONAL", "AMER": "AMERICA", "AMERN": "AMERICAN", "LABS": "LABORATORIES", "MFG": "MANUFACTURING",
-        "ING": "INC", "INC.": "INC", "&": "AND", "SOLNS": "SOLUTIONS", "ENTMT": "ENTERTAINMENT", "PPTYS": "PROPERTIES", "RES": "RESOURCES"}
+        "ING": "INC", "PTS": "PARTS", "COS": "COMPANIES", "RUBR": "RUBBER", "HL": "HOLDINGS", "HLDG": "HOLDINGS", "INTL": "INTERNATIONAL", "MTRS": "MOTORS", "PHARMACEUTICA": "PHARMACEUTICALS", "SVC": "SERVICES", "BANCSHARES": "BANCSHARES", "CORPORATIO": "CORPORATION", "SYS": "SYSTEMS", "INC.": "INC", "&": "AND", "SOLNS": "SOLUTIONS", "ENTMT": "ENTERTAINMENT", "PPTYS": "PROPERTIES", "RES": "RESOURCES"}
 DROP = {"INCORPORATED", "INC", "CORP", "CORPORATION", "CO", "COMPANY", "CLASS", "CL", "A", "B", "C", "COMMON", "STOCK", "SHS", "SHARES", "ORD", "LTD", "PLC", "THE",
         "NEW", "DEL", "COM", "N", "V", "NV", "CLA", "CLB", "CLC", "CO.", "SA", "AG", "SE", "LP", "LLC", "ADR", "SPONSORED", "CMN", "OF"}
 
@@ -178,6 +178,10 @@ def build_matcher(titles):
         k = " ".join(norm_name(text))
         if not k or len(k) < 3: return None, "no name"
         if k in by: return by[k][0], None
+        toks = k.split()
+        if len(toks) >= 2 and len(toks[-1]) >= 1:  # name cut off mid-word ("BRIGHT HORIZONS FAMILY S"): unique prefix match only
+            pre = [kk for kk in keys if kk.split()[:len(toks) - 1] == toks[:-1] and len(kk.split()) >= len(toks) and kk.split()[len(toks) - 1].startswith(toks[-1])]
+            if len(pre) == 1 and len(" ".join(toks)) >= 8: return by[pre[0]][0], None
         cand = difflib.get_close_matches(k, keys, n=2, cutoff=0.86)
         if not cand: return None, "no company match"
         r1 = difflib.SequenceMatcher(None, k, cand[0]).ratio()
