@@ -649,7 +649,8 @@ def ingest_trump():
         m = re.search(r'href=["\']([^"\']+\.pdf)["\']', r.get("type") or "", re.I)
         if not m or not re.search(r"278[\s-]*T", r.get("type") or "", re.I): continue
         url = m.group(1) if m.group(1).startswith("http") else "https://extapps2.oge.gov" + m.group(1)
-        if c.execute("SELECT 1 FROM trump_done WHERE url=?", (url,)).fetchone(): continue
+        if c.execute("SELECT 1 FROM trump_done WHERE url=? AND note IN ('ok v2', 'image-only: needs OCR')", (url,)).fetchone(): continue
+        c.execute("DELETE FROM congress_trades WHERE id LIKE ?", (f"ocr:trump:{url}#%",))  # re-read replaces, never duplicates
         try: when = dt.datetime.strptime((r.get("docDate") or "")[:10], "%m/%d/%Y").date().isoformat()
         except ValueError: when = (r.get("docDate") or "")[:10]
         try: text = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(get(url.replace(" ", "%20")))).pages)
@@ -664,7 +665,7 @@ def ingest_trump():
                          trade_date,disclosed_date,url,agency,title) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                       (f"ocr:trump:{url}#{no}", "Donald J. Trump", "Republican", "Executive", fix_ticker(hit[0]) or hit[0], hit[1].title()[:80], typ, "self",
                        lo, hi, td, when, url, "Executive Office of the President", "President of the United States")); k += 1
-        c.execute("INSERT OR REPLACE INTO trump_done VALUES(?,?,?)", (url, k, "ok")); c.commit()
+        c.execute("INSERT OR REPLACE INTO trump_done VALUES(?,?,?)", (url, k, "ok v2")); c.commit()
         st["files"] += 1; st["added"] += k; print(f"  {url.split('/')[-1]}: {k} stock/ETF trades")
     print(f"TRUMP: {st['files']} reports read -> {st['added']} stock/ETF trades | {st['rows']} equity rows parsed, {st['unmatched']} names not matched (skipped) | {st['image_only']} image-only reports need OCR")
     if miss: print("  unmatched sample:", sorted(set(miss))[:30])
