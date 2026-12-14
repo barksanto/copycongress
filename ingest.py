@@ -1031,6 +1031,12 @@ def alerts(data="docs/data/congress.json", watch="watch.json", seen_path="data/a
     print("alerts: top performers:", ", ".join(f"{m} ({v})" for m, v in topset.items()))
     lag = lambda x: (dt.date.fromisoformat(x["disclosed_date"]) - dt.date.fromisoformat(x["trade_date"])).days if x.get("trade_date") and x.get("disclosed_date") else 0
     buy = lambda x: (x.get("type") or "").lower().startswith("purc")
+    tb = sorted([x for x in new if x["politician"] == "Donald J. Trump" and buy(x)], key=lambda x: -(x.get("amount_min") or 0))
+    if tb:  # one push per new Trump report: his biggest buys, ⚡ = filed within 45 days (fast for him)
+        fast = sum(1 for x in tb if lag(x) <= 45)
+        body = "\n".join(f"• {'⚡ ' if lag(x) <= 45 else ''}{x['ticker']} ${(x.get('amount_min') or 0)/1000:,.0f}K+ (bought {x['trade_date'][5:]}, filed in {lag(x)}d)" for x in tb[:8])
+        try: send(f"Trump bought {len(tb)} stocks ({fast} filed fast)", body + (f"\n+{len(tb) - 8} more" if len(tb) > 8 else ""), "us")
+        except Exception as e: print("trump alert failed:", e); return
     groups = [("⭐ Top performer filed", [x for x in new if x["politician"] in topset]), ("👀 Followed", [x for x in new if follows(x) and x["politician"] not in topset]), ("⏰ Late (45d+)", [x for x in new if cong(x) and lag(x) > 45]),
               ("⚖️ Conflict", [x for x in new if x.get("oversees")]), ("💰 PAC-linked buy", [x for x in new if x.get("pac_total") and buy(x)])]
     line = lambda x: (("⚡ " if 0 < lag(x) <= 10 else "") + f"{x['politician']} {'bought' if buy(x) else 'sold'} {x.get('ticker') or (x.get('asset') or '')[:20]}"
