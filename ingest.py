@@ -690,7 +690,7 @@ def ingest_sponsors():
         except Exception as e: print("sponsors: fetch", num, e); continue
         sep = "\x1c" if "\x1c" in raw else ","
         kinds = {}
-        for f in csv.reader(raw.splitlines(), delimiter=sep):
+        for f in csv.reader(raw.replace("\r\n", "\n").split("\n"), delimiter=sep):  # NOT splitlines(): it treats the \x1c field separator as a line break
             f = [x.strip() for x in f]
             if not f: continue
             kinds[f[0][:5].upper()] = kinds.get(f[0][:5].upper(), 0) + 1
@@ -698,7 +698,9 @@ def ingest_sponsors():
             up = [x.upper() for x in f[:8]]
             if "ORG" not in up: continue
             name = f[up.index("ORG") + 1]
-            amt = next((float(x) for x in f[8:] if re.fullmatch(r"-?\d+(\.\d{1,2})?", x) and float(x) >= 1), 0.0)
+            di = next((i for i in range(8, len(f)) if re.fullmatch(r"(19|20)\d{6}", f[i])), None)  # donation date (YYYYMMDD); the amount follows it
+            try: amt = float(f[di + 1]) if di is not None else 0.0
+            except (ValueError, IndexError): amt = 0.0
             if name: orgs[name.upper()] = orgs.get(name.upper(), 0) + amt
         print("sponsors: filing", num, "record types:", dict(sorted(kinds.items(), key=lambda kv: -kv[1])[:6]), "| org donors:", len(orgs))
         if orgs: used = num; break
