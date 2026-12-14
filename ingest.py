@@ -667,6 +667,52 @@ def ingest_trump():
     print(f"TRUMP: {st['files']} reports read -> {st['added']} stock/ETF trades | {st['rows']} equity rows parsed, {st['unmatched']} names not matched (skipped) | {st['image_only']} image-only reports need OCR")
     if miss: print("  unmatched sample:", sorted(set(miss))[:30])
 
+# ---------- Trump sponsors: companies that donated to the Trump Vance Inaugural Committee (FEC Form 13) ----------
+INAUGURAL = "C00894162"
+
+def ingest_sponsors():
+    import grid
+    c = db(); c.execute("CREATE TABLE IF NOT EXISTS trump_sponsors(donor TEXT PRIMARY KEY, amount REAL, ticker TEXT, title TEXT)")
+    key = os.environ.get("FEC_API_KEY", "DEMO_KEY")
+    fl = json.loads(get(f"{FEC}filings/?committee_id={INAUGURAL}&form_type=F13&per_page=50&sort=-receipt_date&api_key={key}")).get("results") or []
+    nums = []
+    for f in fl:  # newest filing per report (amendments replace originals)
+        n = f.get("file_number") or f.get("fec_file_id")
+        if n and str(n).lstrip("FEC-").isdigit(): nums.append(int(str(n).lstrip("FEC-")))
+    if not nums: print("sponsors: no Form 13 filings found"); return
+    raw = get(f"https://docquery.fec.gov/dcdev/posted/{max(nums)}.fec").decode("latin-1")
+    sep = "\x1c" if "\x1c" in raw else ","
+    orgs = {}
+    for ln in raw.splitlines():
+        f = [x.strip().strip('"') for x in ln.split(sep)]
+        if not f or not f[0].upper().startswith("F132"): continue
+        if "ORG" not in [x.upper() for x in f[:6]]: continue
+        name = f[[x.upper() for x in f[:6]].index("ORG") + 1]
+        amt = next((float(x) for x in f[6:] if re.fullmatch(r"\d+\.\d{2}", x)), 0.0)
+        if name: orgs[name.upper()] = orgs.get(name.upper(), 0) + amt
+    titles = {v["ticker"].upper(): v["title"] for v in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
+    match = grid.build_matcher(titles)
+    keys = {}
+    for tk, ti in titles.items(): keys.setdefault(" ".join(grid.norm_name(ti)), []).append((tk, ti))
+    def find(nm):
+        h = match(nm)[0]
+        if h: return h
+        toks = list(grid.norm_name(nm))
+        for n in range(len(toks) - 1, 0, -1):  # subsidiary names: "TOYOTA MOTOR NORTH AMERICA" -> "TOYOTA MOTOR"
+            k = " ".join(toks[:n])
+            if len(k) >= 4 and k in keys and len(keys[k]) <= 2: return keys[k][0]
+        for n in range(len(toks), 0, -1):  # "COINBASE INC" -> Coinbase Global; "GOLDMAN SACHS & CO" -> Goldman Sachs Group
+            if n == 1 and (len(toks) != 1 or len(toks[0]) < 5): continue  # one word only if it's the donor's whole name
+            hits = {k for k in keys if k.split()[:n] == toks[:n]}
+            if len(hits) == 1: return keys[hits.pop()][0]
+        return None
+    n = 0
+    for nm, amt in orgs.items():
+        h = find(nm)
+        c.execute("INSERT OR REPLACE INTO trump_sponsors VALUES(?,?,?,?)", (nm, amt, h[0] if h else None, h[1] if h else None)); n += bool(h)
+    c.commit()
+    print(f"SPONSORS: {len(orgs)} organization donors (filing {max(nums)}) -> {n} matched to listed companies")
+
 def ingest_exec(days=200, max_pdfs=60):
     from pypdf import PdfReader
     c, recs, start = db(), [], 0
@@ -859,6 +905,9 @@ def ingest_prices():
     for t, d, dd in c.execute("SELECT ticker, trade_date, disclosed_date FROM congress_trades WHERE ticker IS NOT NULL AND trade_date IS NOT NULL"):
         need.setdefault(t, set()).add(d)
         if dd: need[t].add(dd)
+    try:
+        for (t,) in c.execute("SELECT DISTINCT ticker FROM trump_sponsors WHERE ticker IS NOT NULL"): need.setdefault(t, set()).add("2025-01-20")
+    except sqlite3.OperationalError: pass
     need.setdefault("SPY", set()).update(d for s_ in need.values() for d in s_)
     ok = 0
     os.makedirs("docs/data/px", exist_ok=True)
@@ -1116,6 +1165,16 @@ def export(out="docs/data", keep_days=90):
             for r in rows:  # one display name per person across sources (official Congress name)
                 if r.get("_official"): r["politician"] = r.pop("_official")
         json.dump(rows, open(f"{out}/{name}.json", "w"), separators=(",", ":"))
+    try:  # Trump inaugural sponsors that are listed companies, with stock return since Inauguration Day vs the S&P 500
+        px0 = lambda t: c.execute("SELECT close FROM px WHERE ticker=? AND date>='2025-01-20' ORDER BY date LIMIT 1", (t,)).fetchone()
+        pxn = lambda t: c.execute("SELECT close FROM px WHERE ticker=? ORDER BY date DESC LIMIT 1", (t,)).fetchone()
+        s0, sn = px0("SPY"), pxn("SPY"); sp = []
+        for donor, amt, tk, title in c.execute("SELECT donor, amount, ticker, title FROM trump_sponsors WHERE ticker IS NOT NULL ORDER BY amount DESC"):
+            a, b_ = px0(tk), pxn(tk)
+            sp.append({"donor": donor, "amount": amt, "ticker": tk, "company": title, "ret": round(b_[0] / a[0] - 1, 4) if a and b_ else None,
+                       "spy": round(sn[0] / s0[0] - 1, 4) if s0 and sn else None})
+        json.dump({"since": "2025-01-20", "committee": "Trump Vance Inaugural Committee (FEC C00894162)", "sponsors": sp}, open(f"{out}/sponsors.json", "w"))
+    except Exception as e: print("sponsors export err", e)
     try: paper_log(out)
     except Exception as e: print("paper log err", e)
     json.dump({"updated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")}, open(f"{out}/meta.json", "w"))
@@ -1124,8 +1183,8 @@ def export(out="docs/data", keep_days=90):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); s = p.add_subparsers(dest="cmd", required=True)
     s.add_parser("insiders").add_argument("--days", type=int, default=3)
-    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import"); s.add_parser("alerts"); s.add_parser("trump")
+    s.add_parser("congress"); s.add_parser("export"); s.add_parser("committees"); s.add_parser("sectors"); s.add_parser("fec"); s.add_parser("prices"); s.add_parser("executive"); s.add_parser("live"); s.add_parser("house-ptrs"); s.add_parser("senate"); s.add_parser("senate-audit"); s.add_parser("ocr"); s.add_parser("scans-import"); s.add_parser("alerts"); s.add_parser("trump"); s.add_parser("sponsors")
     s.add_parser("house-index").add_argument("--year", type=int, default=dt.date.today().year)
     a = p.parse_args()
-    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "alerts": alerts, "trump": ingest_trump, "live": ingest_live,
+    {"insiders": lambda: ingest_insiders(a.days), "congress": ingest_congress, "export": export, "committees": ingest_committees, "sectors": ingest_sectors, "fec": ingest_fec, "prices": ingest_prices, "executive": ingest_exec, "house-ptrs": ingest_house_ptrs, "senate": ingest_senate, "senate-audit": senate_audit, "ocr": ingest_ocr, "scans-import": ingest_scans_import, "alerts": alerts, "trump": ingest_trump, "sponsors": ingest_sponsors, "live": ingest_live,
      "house-index": lambda: ingest_house_index(a.year)}[a.cmd]()

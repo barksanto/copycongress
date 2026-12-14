@@ -280,6 +280,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:40px;line-he
 
  <nav class="tabs" id="tabs">
   <button class="tab on" data-v="today">🎯 Today</button>
+  <button class="tab" data-v="trump">🇺🇸 Trump</button>
   <button class="tab" data-v="watch">🔎 Watchdog<span class="c" id="c-watch"></span></button>
   <button class="tab" data-v="pac">💰 PAC Clusters<span class="c" id="c-pac"></span></button>
   <button class="tab" data-v="insiders">Insider trades<span class="c" id="c-insiders"></span></button>
@@ -321,7 +322,7 @@ const av=t=>`<div class="av" data-t="${esc(t)}" style="background:hsla(${hue(t)}
 const get=f=>fetch("data/"+f+".json",{cache:"no-store"}).then(r=>r.ok?r.json():[]).catch(()=>[]);
 
 async function boot(){
- [D.insiders,D.top,D.congress,D.house,D.meta,D.paper]=await Promise.all(["insiders","top-buys","congress","house-filings","meta","paperlog"].map(get));
+ [D.insiders,D.top,D.congress,D.house,D.meta,D.paper,D.spons]=await Promise.all(["insiders","top-buys","congress","house-filings","meta","paperlog","sponsors"].map(get));
  if(D.meta?.updated){const d=new Date(D.meta.updated);$("#upd").textContent="Updated "+d.toLocaleString("en-US",{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
  else $("#upd").textContent="Awaiting first update";
  $("#c-insiders").textContent=D.insiders.length||"";$("#c-congress").textContent=D.congress.length||"";$("#c-house").textContent=D.house.length||"";
@@ -417,6 +418,27 @@ function labRows(){const cut=S.per==="ytd"?new Date().getFullYear()+"-01-01":S.p
  return D.congress.filter(x=>isBuy(x.type)&&okT(x.ticker)&&(!cut||(x.disclosed_date||"")>=cut)&&on.every(k=>LAB[k][1](x))).sort((a,b)=>(b.disclosed_date||"")>(a.disclosed_date||"")?1:-1)}
 const cap=v=>v==null?v:Math.max(-1,Math.min(1,v));
 function grp(rows){const r=rows.filter(x=>!x._dup).map(exD).map(cap).filter(v=>v!=null);return r.length?{n:r.length,ex:r.reduce((a,v)=>a+v,0)/r.length,beat:r.filter(v=>v>0).length/r.length}:{n:0}}
+function trumpHTML(){const mid=x=>((x.amount_min||0)+(x.amount_max||x.amount_min||0))/2,$k=v=>v>=1e6?"$"+(v/1e6).toFixed(1)+"M":"$"+Math.round(v/1e3)+"K",
+ T=D.congress.filter(x=>/donald j\.? trump/i.test(x.politician)),A=D.congress.filter(x=>x.chamber==="Executive"&&!/trump/i.test(x.politician)),
+ tr=x=>`data-tr="${esc(x.politician)}|${esc(x.ticker)}|${esc(x.trade_date)}|${esc(x.disclosed_date)}" style="cursor:pointer"`,
+ card=(e,t,p,body)=>`<div class="ic"><h4>${e} ${t}</h4><p>${p}</p>${body}</div>`,
+ net=a=>{const m={};a.forEach(x=>{if(!x.ticker)return;const k=x.ticker;(m[k]??={t:k,co:nice(x.asset||""),v:0,b:0,s:0,who:new Set()});const v=mid(x);if(isBuy(x.type)){m[k].v+=v;m[k].b++}else{m[k].v-=v;m[k].s++}m[k].who.add(x.politician)});return Object.values(m)},
+ rows=(a,n)=>a.slice(0,n).map(r=>`<tr><td><a href="#" data-go="vt" data-tab="congress" data-v="${esc(r.t)}"><b>${esc(r.t)}</b></a> <span style="color:var(--mute);font-size:12px">${r.co.slice(0,22)}</span></td><td style="color:var(--${r.v>=0?"up":"down"})">${r.v>=0?"+":"−"}${$k(Math.abs(r.v))}</td><td>${r.b}↑ ${r.s}↓${r.who.size>1?` · ${r.who.size} people`:""}</td></tr>`).join(""),
+ recent=a=>a.filter(x=>x.ticker).sort((p,q)=>(q.trade_date||"").localeCompare(p.trade_date||"")).slice(0,8).map(x=>`<tr ${tr(x)}><td>${md(x.trade_date)}</td><td><b>${esc(x.ticker)}</b> ${isBuy(x.type)?"buy":"sale"}</td><td>${$k(x.amount_min||0)}–${$k(x.amount_max||x.amount_min||0)}</td></tr>`).join(""),
+ sc=a=>{const b=a.filter(x=>isBuy(x.type)&&x.ret_d!=null&&x.spy_d!=null);return b.length?`${b.filter(x=>x.ret_d>x.spy_d).length} of ${b.length} buys beat the S&P since disclosure`:"Not enough priced buys yet"};
+ const tn=net(T),an=net(A),last=T.map(x=>x.disclosed_date).sort().pop();
+ const S=(D.spons&&D.spons.sponsors)||[];
+ const sp=S.slice(0,15).map(s=>`<tr><td><a href="#" data-go="vt" data-tab="congress" data-v="${esc(s.ticker)}"><b>${esc(s.ticker)}</b></a> <span style="color:var(--mute);font-size:12px">${esc(nice(s.company||s.donor).slice(0,22))}</span></td><td>${$k(s.amount||0)}</td><td>${s.ret!=null?`<span style="color:var(--${s.ret-(s.spy||0)>=0?"up":"down"})">${pct(s.ret)}</span>`:"—"}</td></tr>`).join("");
+ const beat=S.filter(s=>s.ret!=null&&s.spy!=null),bn=beat.filter(s=>s.ret>s.spy).length;
+ return `<div class="ins">
+ ${card("🇺🇸","President Trump's portfolio",T.length?`<b>${T.length.toLocaleString()}</b> stock &amp; ETF trades from his official ethics filings (OGE 278-T), latest filed <b>${md(last)}</b>. Bonds and funds are left out. These are scanned forms read by computer, so check the original filing before relying on any single row. ${sc(T)}.`:"His filings are being read; check back after the next daily update.",
+  T.length?`<p style="margin-top:6px"><b>Most bought (estimated $, net)</b></p><table class="mini">${rows(tn.slice().sort((a,b)=>b.v-a.v),8)}</table><p style="margin-top:10px"><b>Most sold</b></p><table class="mini">${rows(tn.slice().sort((a,b)=>a.v-b.v),5)}</table><p style="margin-top:10px"><b>Latest trades</b></p><table class="mini">${recent(T)}</table>`:"")}
+ ${card("🏛️","Trump administration portfolio",`Combined stock trades of <b>${new Set(A.map(x=>x.politician)).size}</b> senior officials (Cabinet members and appointees) from their official filings. ${sc(A)}.`,
+  `<table class="mini"><tr><th>Stock</th><th>Net</th><th>Trades</th></tr>${rows(an.slice().sort((a,b)=>b.v-a.v),8)}</table><p style="margin-top:10px"><b>Latest trades</b></p><table class="mini">${recent(A)}</table>`)}
+ ${card("🤝","Trump sponsors",S.length?`<b>${S.length}</b> listed companies (or their subsidiaries) donated to the ${esc(D.spons.committee)}. Return is the stock's move since Inauguration Day (Jan 20, 2025); the S&amp;P gained <b>${beat[0]?pct(beat[0].spy):"—"}</b>. <b>${bn} of ${beat.length}</b> beat it. Donating doesn't mean a company benefited.`:"Sponsor list loads with the next daily update.",
+  S.length?`<table class="mini"><tr><th>Company</th><th>Gave</th><th>Since Jan 20, 2025</th></tr>${sp}</table>`:"")}
+ ${card("📣","Trump mentions","Stocks and companies the President names publicly. <b>Coming next.</b>","")}
+ </div>`}
 function watchHTML(){const yr=new Date(Date.now()-365*864e5).toISOString().slice(0,10),C=D.congress.filter(x=>(x.trade_date||"")>=yr&&x.disclosed_date),
  late=C.filter(x=>lagOf(x)>45&&(x.chamber==="House"||x.chamber==="Senate")),con=C.filter(x=>x.oversees?.length),pac=C.filter(x=>x.pac_total&&isBuy(x.type)),
  by=(a,f)=>{const m={};a.forEach(x=>{const k=x.politician;(m[k]??={n:0,w:0,p:x}).n++;m[k].w=Math.max(m[k].w,f?f(x):0)});return Object.values(m).sort((a,b)=>b.n-a.n)},
@@ -579,7 +601,7 @@ function rows(){
  const hit=(...a)=>!q||a.some(s=>String(s||"").toLowerCase().includes(q));
  if(S.view==="insiders")return D.insiders.filter(x=>(!S.ah||ah(x))&&(!S.dir||x.direction===S.dir)&&x.value>=(S.min||0)&&(!T||x.ticker===T)&&hit(x.ticker,x.issuer,x.owner));
  if(S.view==="congress")return fx(D.congress).filter(x=>(!S.clu||x._cl!=null)&&(!S.ex||isEx(x))&&(!S.reg||x.oversees?.length)&&(!S.pac||x.pac_total)&&(!S.dir||(S.dir==="buy"?/purch|buy/i:/sale|sell/i).test(x.type||""))&&(!T||x.ticker===T)&&hit(x.ticker,x.politician,x.asset,x.party));
- if(S.view==="insights"||S.view==="today"||S.view==="watch")return [];
+ if(S.view==="insights"||S.view==="today"||S.view==="watch"||S.view==="trump")return [];
  if(S.view==="lab"){S.lab??=new Set(["clu","f14"]);return labRows().filter(x=>(!T||x.ticker===T)&&hit(x.ticker,x.asset,x.politician))}
  if(S.view==="pac"){const m=S.pmode||"pac",so=S.psort||"new";const r=D.clusters.filter(c=>(m!=="pac"||c.pacN)&&(m!=="fast"||clLag(c)<=14)&&(!T||c.ticker===T)&&hit(c.ticker,c.asset,...c.buys.map(x=>x.politician)));
   const k={score:c=>c.sc??-1,best:c=>c.ex??-9,most:c=>c.n,fastest:c=>-(clLag(c)??999),money:c=>c.pac$||0}[so];return k?[...r].sort((a,b)=>k(b)-k(a)):r}
@@ -593,9 +615,10 @@ function rows(){
 function render(){
  const r=rows(),list=r.slice(0,S.n);$("#count").textContent=r.length?`${r.length.toLocaleString()} ${S.view==="speed"?"people":"result"+(r.length>1?"s":"")}`:"";
  $("#more").hidden=r.length<=S.n;
- if(!r.length&&!["speed","insights","pac","today","lab","watch"].includes(S.view)){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
+ if(!r.length&&!["speed","insights","pac","today","lab","watch","trump"].includes(S.view)){$("#feed").innerHTML=`<div class="empty"><b>${S.q||S.ticker||S.dir||S.min?"No matches":"Nothing here yet"}</b>${S.q||S.ticker||S.dir||S.min?"Try clearing a filter.":S.view==="double"?"No stock was bought by both insiders and Congress in this window yet.":S.view==="congress"?"Add a congress data source to unlock per-trade data.":"The next scheduled update will fill this in."}</div>`;return}
  if(S.view==="today"){$("#feed").innerHTML=todayHTML();$("#more").hidden=true;$("#count").textContent="";hydrateSparks();return}
  if(S.view==="watch"){$("#feed").innerHTML=watchHTML();$("#more").hidden=true;$("#count").textContent="";return}
+ if(S.view==="trump"){$("#feed").innerHTML=trumpHTML();$("#more").hidden=true;$("#count").textContent="";return}
  let pre="";if(S.view==="lab"){const all=grp(D.congress.filter(x=>isBuy(x.type)&&exD(x)!=null)),g=grp(r),n=g.n||0;
   const conf=n<15?["🟥","Too few trades to trust","var(--down)"]:n<50?["🟨","Early signal, keep watching","var(--gold)"]:["🟩","Solid sample","var(--up)"],mx=Math.max(Math.abs(g.ex||0),Math.abs(all.ex||0),.01);
   pre=`<div class="card" style="margin-bottom:12px"><h2><span>Pick conditions</span><small>${S.lab.size} on · <button class="mlink" data-labclear>clear</button></small></h2>
