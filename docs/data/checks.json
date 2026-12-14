@@ -1,5 +1,5 @@
 {
- "when": "2026-12-14 14:46 UTC",
+ "when": "2026-12-14 15:33 UTC",
  "read": 0,
  "trades": 0,
  "dup": 0,
@@ -8,8 +8,8 @@
  "rejected": 0,
  "listed": 320,
  "paper": 30,
- "audit_checked": 62,
- "audit_matched": 62,
+ "audit_checked": 77,
+ "audit_matched": 77,
  "audit_fails": [],
  "api_senate": 57,
  "api_found_in_official": 24,
@@ -24,7 +24,7 @@
   "no_ticker": 0,
   "ticker_differs": 0,
   "bad_date": 0,
-  "total_scan_trades": 3122,
+  "total_scan_trades": 5367,
   "waiting": 0
  },
  "scan_transcripts": {
