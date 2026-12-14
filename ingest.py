@@ -627,6 +627,8 @@ def parse_trump(text):
         lo_n = int(re.sub(r"\D", "", lo) or 0); hi_n = int(re.sub(r"\D", "", hi) or 0)
         if BAND_LO.get(lo_n) != hi_n: continue  # amount must be an exact official range
         name = JUNK.sub("", re.sub(r"\s+", " ", name)).strip(" ,.;:-|")
+        name = re.sub(r"^[^A-Za-z0-9!]*(?:\d+[^A-Za-z0-9!]+)?", "", name)  # row numbers / stray marks glued to the front (keeps "3M")
+        name = re.sub(r"(?<![A-Za-z])!", "I", name).replace("MSC!", "MSCI")  # OCR reads I as !
         yield int(no) if no else 10000 + i, name, typ, td, lo_n, hi_n
 
 def ingest_trump():
@@ -680,16 +682,27 @@ def ingest_sponsors():
         n = f.get("file_number") or f.get("fec_file_id")
         if n and str(n).lstrip("FEC-").isdigit(): nums.append(int(str(n).lstrip("FEC-")))
     if not nums: print("sponsors: no Form 13 filings found"); return
-    raw = get(f"https://docquery.fec.gov/dcdev/posted/{max(nums)}.fec").decode("latin-1")
-    sep = "\x1c" if "\x1c" in raw else ","
-    orgs = {}
-    for ln in raw.splitlines():
-        f = [x.strip().strip('"') for x in ln.split(sep)]
-        if not f or not f[0].upper().startswith("F132"): continue
-        if "ORG" not in [x.upper() for x in f[:6]]: continue
-        name = f[[x.upper() for x in f[:6]].index("ORG") + 1]
-        amt = next((float(x) for x in f[6:] if re.fullmatch(r"\d+\.\d{2}", x)), 0.0)
-        if name: orgs[name.upper()] = orgs.get(name.upper(), 0) + amt
+    import csv
+    orgs, used = {}, None
+    for num in sorted(set(nums), reverse=True):  # newest filing that actually lists organization donors
+        try: raw = get(f"https://docquery.fec.gov/dcdev/posted/{num}.fec").decode("latin-1")
+        except Exception as e: print("sponsors: fetch", num, e); continue
+        sep = "\x1c" if "\x1c" in raw else ","
+        kinds = {}
+        for f in csv.reader(raw.splitlines(), delimiter=sep):
+            f = [x.strip() for x in f]
+            if not f: continue
+            kinds[f[0][:5].upper()] = kinds.get(f[0][:5].upper(), 0) + 1
+            if not f[0].upper().startswith("F132"): continue
+            up = [x.upper() for x in f[:8]]
+            if "ORG" not in up: continue
+            name = f[up.index("ORG") + 1]
+            amt = next((float(x) for x in f[8:] if re.fullmatch(r"-?\d+(\.\d{1,2})?", x) and float(x) >= 1), 0.0)
+            if name: orgs[name.upper()] = orgs.get(name.upper(), 0) + amt
+        print("sponsors: filing", num, "record types:", dict(sorted(kinds.items(), key=lambda kv: -kv[1])[:6]), "| org donors:", len(orgs))
+        if orgs: used = num; break
+        time.sleep(1)
+    nums = [used or max(nums)]
     titles = {v["ticker"].upper(): v["title"] for v in json.loads(get("https://www.sec.gov/files/company_tickers.json")).values()}
     match = grid.build_matcher(titles)
     keys = {}
