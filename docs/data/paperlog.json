@@ -7,28 +7,28 @@
  "started": "2026-12-10",
  "by_rule": {
   "cluster": {
-   "picks": 15,
-   "scored": 12,
-   "avg_vs_spy": 0.0213,
-   "median_vs_spy": 0.0238,
-   "beat_rate": 0.5,
-   "days": 5
+   "picks": 18,
+   "scored": 15,
+   "avg_vs_spy": 0.0036,
+   "median_vs_spy": -0.0155,
+   "beat_rate": 0.467,
+   "days": 6
   },
   "fast": {
-   "picks": 18,
-   "scored": 14,
-   "avg_vs_spy": 0.01,
-   "median_vs_spy": 0.01,
-   "beat_rate": 0.571,
-   "days": 5
+   "picks": 22,
+   "scored": 18,
+   "avg_vs_spy": 0.0059,
+   "median_vs_spy": -0.0096,
+   "beat_rate": 0.389,
+   "days": 6
   },
   "all": {
-   "picks": 86,
-   "scored": 70,
-   "avg_vs_spy": 0.0077,
-   "median_vs_spy": -0.0049,
-   "beat_rate": 0.4,
-   "days": 5
+   "picks": 101,
+   "scored": 86,
+   "avg_vs_spy": 0.004,
+   "median_vs_spy": 0.0021,
+   "beat_rate": 0.523,
+   "days": 6
   }
  }
 }
