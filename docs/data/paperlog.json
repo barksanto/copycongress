@@ -8,27 +8,27 @@
  "by_rule": {
   "cluster": {
    "picks": 18,
-   "scored": 15,
-   "avg_vs_spy": 0.0036,
-   "median_vs_spy": -0.0155,
-   "beat_rate": 0.467,
-   "days": 6
-  },
-  "fast": {
-   "picks": 22,
    "scored": 18,
-   "avg_vs_spy": 0.0059,
-   "median_vs_spy": -0.0096,
+   "avg_vs_spy": 0.003,
+   "median_vs_spy": 0.0,
    "beat_rate": 0.389,
    "days": 6
   },
+  "fast": {
+   "picks": 23,
+   "scored": 22,
+   "avg_vs_spy": 0.0048,
+   "median_vs_spy": 0.0,
+   "beat_rate": 0.318,
+   "days": 7
+  },
   "all": {
-   "picks": 101,
-   "scored": 86,
-   "avg_vs_spy": 0.004,
-   "median_vs_spy": 0.0021,
-   "beat_rate": 0.523,
-   "days": 6
+   "picks": 106,
+   "scored": 101,
+   "avg_vs_spy": 0.0034,
+   "median_vs_spy": 0.0,
+   "beat_rate": 0.446,
+   "days": 7
   }
  }
 }
