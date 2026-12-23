@@ -9,25 +9,25 @@
   "cluster": {
    "picks": 40,
    "scored": 38,
-   "avg_vs_spy": 0.034,
-   "median_vs_spy": 0.0238,
-   "beat_rate": 0.842,
+   "avg_vs_spy": 0.0355,
+   "median_vs_spy": 0.0212,
+   "beat_rate": 0.789,
    "days": 13
   },
   "fast": {
    "picks": 79,
    "scored": 60,
-   "avg_vs_spy": 0.0036,
-   "median_vs_spy": -0.001,
-   "beat_rate": 0.483,
+   "avg_vs_spy": 0.0047,
+   "median_vs_spy": -0.0015,
+   "beat_rate": 0.467,
    "days": 11
   },
   "all": {
    "picks": 540,
    "scored": 516,
-   "avg_vs_spy": -0.0073,
-   "median_vs_spy": -0.0036,
-   "beat_rate": 0.455,
+   "avg_vs_spy": -0.008,
+   "median_vs_spy": -0.0049,
+   "beat_rate": 0.432,
    "days": 14
   }
  }
