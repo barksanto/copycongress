@@ -15,20 +15,20 @@
    "days": 19
   },
   "fast": {
-   "picks": 123,
-   "scored": 122,
-   "avg_vs_spy": -0.008,
+   "picks": 124,
+   "scored": 123,
+   "avg_vs_spy": -0.0079,
    "median_vs_spy": -0.0072,
-   "beat_rate": 0.393,
-   "days": 18
+   "beat_rate": 0.398,
+   "days": 19
   },
   "all": {
-   "picks": 3132,
-   "scored": 3131,
+   "picks": 3133,
+   "scored": 3132,
    "avg_vs_spy": -0.0006,
    "median_vs_spy": 0.0001,
    "beat_rate": 0.505,
-   "days": 21
+   "days": 22
   }
  }
 }
